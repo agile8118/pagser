@@ -6,7 +6,7 @@ import {
   ConfirmModal,
   UploadAttachFile,
 } from "@pagser/reusable";
-import { util, request, loadingModal, alert, redirectToLogin, PagesAPI, FILE_SIZE_LIMITS } from "@pagser/common";
+import { util, request, loadingModal, alert, redirectToLogin, FILE_SIZE_LIMITS, API } from "@pagser/common";
 import ProgressBar from "./ProgressBar";
 
 interface IFile {
@@ -32,7 +32,7 @@ const AttachFiles = () => {
   const fetchFiles = async (msg?: string) => {
     try {
       setLoading(true);
-      const response = await request.get<PagesAPI.GetAttachFilesResponse>(
+      const response = await request.get<API.Pages.GetAttachFilesResponse>(
         `/pages/${util.getParameterByName(
           "id",
           window.location.href
@@ -63,7 +63,7 @@ const AttachFiles = () => {
           href={`/api/pages/${util.getParameterByName(
             "id",
             window.location.href
-          )}/attach-files/${file.name}`}
+          )}/attach-files/${encodeURIComponent(file.name)}`}
         >
           <i className="fa fa-download" />
           {" " + file.name}
@@ -149,7 +149,7 @@ const AttachFiles = () => {
             setConfirmationMdl(false);
             loadingModal("Deleting the attach file...");
 
-            await request.delete(
+            await request.delete<API.Pages.DeleteAttachFileResponse>(
               `/pages/${util.getParameterByName(
                 "id",
                 window.location.href

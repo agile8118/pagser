@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { util, request, loadingModal, alert, redirectToLogin, PagesAPI, FILE_SIZE_LIMITS } from "@pagser/common";
+import { util, request, loadingModal, alert, redirectToLogin, FILE_SIZE_LIMITS, API } from "@pagser/common";
 import { Loading, Button, ConfirmModal, UploadPhoto } from "@pagser/reusable";
 import ProgressBar from "./ProgressBar";
 
@@ -17,7 +17,7 @@ const PageThumbnail = () => {
     (async () => {
       try {
         setLoading(true);
-        const response = await request.get<PagesAPI.FetchDraftPageThumbnailResponse>(
+        const response = await request.get<API.Pages.FetchDraftPageThumbnailResponse>(
           `/new-page/page-thumbnail/${util.getParameterByName(
             "id",
             window.location.href
@@ -42,7 +42,7 @@ const PageThumbnail = () => {
     loadingModal("Removing the photo...");
 
     try {
-      await request.delete(
+      await request.delete<API.Pages.RemovePagePhotoResponse>(
         `/pages/${util.getParameterByName(
           "id",
           window.location.href

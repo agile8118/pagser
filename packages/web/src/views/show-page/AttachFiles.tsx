@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { request, loadingModal, FILE_SIZE_LIMITS } from "@pagser/common";
+import { request, loadingModal, FILE_SIZE_LIMITS, API } from "@pagser/common";
 import { ConfirmModal, UploadAttachFile, Button } from "@pagser/reusable";
 import {
   fetchAttachFiles,
@@ -24,6 +24,17 @@ const AttachFiles = () => {
 
   const dispatch = useDispatch<any>();
 
+  // Private pages live at /:username/:url. Their files can only be downloaded by someone who
+  // knows the page URL, so it's passed along (?u=) the same way the page itself requires it.
+  const downloadHref = (name: string) => {
+    const [, first, second] = window.location.pathname.split("/");
+    const privateUrl = first !== "public-pages" ? second : "";
+    return (
+      `/api/pages/${pageId}/attach-files/${encodeURIComponent(name)}` +
+      (privateUrl ? `?u=${encodeURIComponent(privateUrl)}` : "")
+    );
+  };
+
   // Render all attach files of the page
   const renderFiles = () => {
     if (status === "owner")
@@ -33,7 +44,7 @@ const AttachFiles = () => {
           <a
             className="file-link"
             key={file.name}
-            href={`/api/pages/${pageId}/attach-files/${file.name}`}
+            href={downloadHref(file.name)}
           >
             <i className="fa fa-download" />
             {" " + file.name}
@@ -59,7 +70,7 @@ const AttachFiles = () => {
         <a
           className="file-link"
           key={file.name}
-          href={`/api/pages/${pageId}/attach-files/${file.name}`}
+          href={downloadHref(file.name)}
         >
           <i className="fa fa-download" />
           {" " + file.name}
@@ -67,7 +78,6 @@ const AttachFiles = () => {
       );
     });
   };
-  ``;
 
   // Render the add an attach file button
   const renderButton = () => {
@@ -116,7 +126,7 @@ const AttachFiles = () => {
           setConfirmModalOpen(false);
 
           loadingModal("Deleting the attach file...");
-          await request.delete(
+          await request.delete<API.Pages.DeleteAttachFileResponse>(
             `/pages/${pageId}/attach-files/${confirmModalFileId}`,
             {
               auth: true,

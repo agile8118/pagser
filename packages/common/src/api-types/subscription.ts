@@ -1,4 +1,4 @@
-export namespace SubscriptionAPI {
+export namespace Subscription {
   export interface SubscriptionUser {
     id: string; name: string; username: string;
     headline: string | null; photo_url: string | null; photo_key: string | null;

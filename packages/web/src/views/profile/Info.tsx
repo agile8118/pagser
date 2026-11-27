@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Loading, Input, Button, Textarea } from "@pagser/reusable";
-import { alert, validate, request, redirectToLogin, ProfileAPI } from "@pagser/common";
+import { alert, validate, request, redirectToLogin, API } from "@pagser/common";
 import Photo from "./Photo";
 
 const Info = () => {
@@ -27,7 +27,7 @@ const Info = () => {
 
     (async () => {
       try {
-        const response = await request.get<ProfileAPI.GetProfileResponse>(`/profile`, { auth: true, alert: false });
+        const response = await request.get<API.Profile.GetProfileResponse>(`/profile`, { auth: true, alert: false });
         const user = response.user;
 
         setName(user.name || "");
@@ -113,7 +113,7 @@ const Info = () => {
     setLoadingSaving(true);
 
     try {
-      await request.patch<ProfileAPI.UpdateProfileResponse>(
+      await request.patch<API.Profile.UpdateProfileResponse, API.Profile.UpdateProfileBody>(
         `/profile`,
         {
           name,

@@ -7,7 +7,7 @@ import {
   Button,
   Loading,
 } from "@pagser/reusable";
-import { alert, request, loadingModal, CollectionAPI } from "@pagser/common";
+import { alert, request, loadingModal, API } from "@pagser/common";
 import Collection from "../../../partials/CollectionThumbnail";
 
 interface ICollection {
@@ -43,7 +43,7 @@ const Collections = () => {
     e.preventDefault();
     loadingModal("Loading...");
     try {
-      await request.post(
+      await request.post<API.Collection.CreateResponse, API.Collection.CreateBody>(
         `/collection`,
         { name: name, description: description },
         {
@@ -80,7 +80,7 @@ const Collections = () => {
 
     try {
       const response =
-        await request.get<CollectionAPI.FetchCreatedAndSavedResponse>(
+        await request.get<API.Collection.FetchCreatedAndSavedResponse>(
           `/collections/${kind}?sortBy=${sortBy}`,
           {
             auth: true,

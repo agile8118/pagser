@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { Alert, Button, Input, TAlertType } from "@pagser/reusable";
-import { validate, ApiMessages } from "@pagser/common";
+import { validate, ApiMessages, API } from "@pagser/common";
 import VerifyEmail from "./VerifyEmail";
 
 const Register = () => {
@@ -89,7 +89,10 @@ const Register = () => {
 
     if (fieldName === "username") {
       axios
-        .post(`/api/username-availability`, { username: value })
+        .post<API.Auth.UsernameAvailabilityResponse, any, API.Auth.UsernameAvailabilityBody>(
+          `/api/username-availability`,
+          { username: value },
+        )
         .then((respond) => {
           if (respond.data.message === ApiMessages.USERNAME_AVAILABLE) {
             setUsernameError("");
@@ -219,9 +222,9 @@ const Register = () => {
       password === confirmPassword
     ) {
       setLoading(true);
-      const user = { name, email, username, password };
+      const user: API.Auth.SendCodeBody = { name, email, username, password };
       axios
-        .post(`/api/send-code`, user)
+        .post<API.Auth.SendCodeResponse, any, API.Auth.SendCodeBody>(`/api/send-code`, user)
         .then((response) => {
           setLoading(false);
           setAlertMessage(null);

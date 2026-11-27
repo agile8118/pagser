@@ -1,4 +1,4 @@
-export namespace HistoryAPI {
+export namespace History {
   export interface HistoryPageItem {
     id: string; url: string; type: "public" | "private";
     contents: { title: string; briefDes: string; };

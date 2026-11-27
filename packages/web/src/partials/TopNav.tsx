@@ -1,17 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
-import { request, USER_PLACEHOLDER_IMAGE } from "@pagser/common";
-
-interface User {
-  id: number;
-  photo_url: string | null;
-}
+import { request, USER_PLACEHOLDER_IMAGE, API } from "@pagser/common";
 
 interface Props {
   onHamburgerClick: () => void;
 }
 
 function TopNav({ onHamburgerClick }: Props) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<API.Auth.MeResponse>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [theme, setTheme] = useState<"light" | "dark">(
     localStorage.getItem("theme") === "dark" ? "dark" : "light"
@@ -26,7 +21,7 @@ function TopNav({ onHamburgerClick }: Props) {
   const hideCreatePage = window.location.pathname.includes("/new-page");
 
   useEffect(() => {
-    request.get<User | null>("/me")
+    request.get<API.Auth.MeResponse>("/me")
       .then((data) => setUser(data))
       .catch(() => {})
       .finally(() => setAuthLoading(false));

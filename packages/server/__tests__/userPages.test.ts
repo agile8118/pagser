@@ -3,7 +3,7 @@ import request from "supertest";
 
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { ApiMessages, UserPagesAPI } from "@pagser/common";
+import { ApiMessages, API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import {
   makeDraftPage,
@@ -42,7 +42,7 @@ describe("UserPages", () => {
         .get("/api/user-pages/published")
         .set("authorization", u.token);
       assert.equal(res.status, 200);
-      const body = res.body as UserPagesAPI.FetchPublishedPagesResponse;
+      const body = res.body as API.UserPages.FetchPublishedPagesResponse;
       assert.equal(body.results.length, 2);
       assert.equal(body.results[0].url, "up-2");
       assert.equal(body.results[1].url, "up-1");
@@ -64,7 +64,7 @@ describe("UserPages", () => {
       const res = await request(app)
         .get("/api/user-pages/published?filterBy=private")
         .set("authorization", u.token);
-      const filterBody = res.body as UserPagesAPI.FetchPublishedPagesResponse;
+      const filterBody = res.body as API.UserPages.FetchPublishedPagesResponse;
       assert.equal(filterBody.results.length, 1);
       assert.equal(filterBody.results[0].type, "private");
       assert.equal(filterBody.filterBy, "private");
@@ -168,7 +168,7 @@ describe("UserPages", () => {
         .get("/api/user-pages/draft")
         .set("authorization", u.token);
       assert.equal(res.status, 200);
-      const body = res.body as UserPagesAPI.FetchDraftPagesResponse;
+      const body = res.body as API.UserPages.FetchDraftPagesResponse;
       assert.equal(body.results.length, 2);
       assert.equal(body.results[0].contents.title, "Draft Two");
     });
@@ -181,7 +181,7 @@ describe("UserPages", () => {
       const res = await request(app)
         .get("/api/user-pages/draft")
         .set("authorization", u.token);
-      const noTitleBody = res.body as UserPagesAPI.FetchDraftPagesResponse;
+      const noTitleBody = res.body as API.UserPages.FetchDraftPagesResponse;
       assert.deepEqual(noTitleBody.results, []);
     });
 
@@ -196,7 +196,7 @@ describe("UserPages", () => {
       const res = await request(app)
         .get("/api/user-pages/draft")
         .set("authorization", b.token);
-      const isoBody = res.body as UserPagesAPI.FetchDraftPagesResponse;
+      const isoBody = res.body as API.UserPages.FetchDraftPagesResponse;
       assert.deepEqual(isoBody.results, []);
     });
 

@@ -1,4 +1,4 @@
-export namespace CollectionAPI {
+export namespace Collection {
   export interface CollectionRecord {
     id: number; name: string; description?: string | null;
     user_id: number; photo_key?: string | null; photo_url?: string | null;

@@ -239,7 +239,10 @@ paths:
                   description: the email of the user
       responses:
         200:
-          description: Email was sent.
+          description: >-
+            Always returned for a well-formed email, whether or not an account exists, so the
+            endpoint can't be used to discover registered addresses. The email is only sent if
+            the account exists.
           content:
             application/json:
               schema:
@@ -249,15 +252,9 @@ paths:
                     type: string
                     description: A brief message
                 example:
-                  message: email was sent
+                  message: If an account exists for that email, a reset link has been sent to it.
         400:
           description: A bad value has been provided.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorMessage"
-        404:
-          description: No one with this email was found.
           content:
             application/json:
               schema:

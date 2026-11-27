@@ -1,6 +1,6 @@
 import React, { useState, useEffect, ReactElement } from "react";
 import { useNavigate } from "react-router-dom";
-import { validate, util, request, loadingModal, alert, redirectToLogin, PagesAPI } from "@pagser/common";
+import { validate, util, request, loadingModal, alert, redirectToLogin, API } from "@pagser/common";
 import { Loading, Button, Input, Textarea } from "@pagser/reusable";
 import ProgressBar from "./ProgressBar";
 import { TType } from "./InitialStep";
@@ -31,7 +31,7 @@ const PageContents = () => {
       const pageId = util.getParameterByName("id", window.location.href);
       try {
         // Get the current page data from server and set those data in inputs
-        const response = await request.get<PagesAPI.FetchDraftPageContentsResponse>(
+        const response = await request.get<API.Pages.FetchDraftPageContentsResponse>(
           `/new-page/page-contents/${pageId}`,
           { auth: true, alert: false },
         );
@@ -84,6 +84,7 @@ const PageContents = () => {
   // This will run when user wants to change the current stage
   // either by going to the next or previous stage
   const updatePage = async (to?: string, successMessage?: string) => {
+    if (!type) return; // the draft hasn't loaded yet
     console.log(type);
     if (to && !to?.includes("page-thumbnail")) loadingModal("Loading...");
 
@@ -92,7 +93,7 @@ const PageContents = () => {
     }
 
     try {
-      await request.patch(
+      await request.patch<API.Pages.UpdateDraftPageResponse, API.Pages.UpdateDraftPageContentsBody>(
         `/new-page/page-contents/${util.getParameterByName(
           "id",
           window.location.href,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Loading, Button, ConfirmModal, Input } from "@pagser/reusable";
-import { util, request, loadingModal, alert, validate, PagesAPI } from "@pagser/common";
+import { util, request, loadingModal, alert, validate, API } from "@pagser/common";
 import { useNavigate } from "react-router-dom";
 
 interface IProps {
@@ -64,8 +64,7 @@ const FinalStepPrivate = (props: IProps) => {
 
   // Sends a request to the server to update the draft page
   const updatePage = async (callback?: () => void) => {
-    const page = {
-      id: util.getParameterByName("id", window.location.href),
+    const page: API.Pages.UpdateDraftFinalStepPrivateBody["page"] = {
       type: "private",
       comments_disabled: commentsDisabled,
       ratings_disabled: ratingsDisabled,
@@ -74,7 +73,7 @@ const FinalStepPrivate = (props: IProps) => {
     };
 
     try {
-      await request.patch(
+      await request.patch<API.Pages.UpdateDraftPageResponse, API.Pages.UpdateDraftFinalStepPrivateBody>(
         `/new-page/final-step/${util.getParameterByName(
           "id",
           window.location.href
@@ -102,7 +101,7 @@ const FinalStepPrivate = (props: IProps) => {
     updatePage(async () => {
       const pageId = util.getParameterByName("id", window.location.href);
       try {
-        const response = await request.post<PagesAPI.PublishPageResponse>(`/new-page/${pageId}`, null, {
+        const response = await request.post<API.Pages.PublishPageResponse>(`/new-page/${pageId}`, null, {
           auth: true,
         });
 
@@ -110,9 +109,11 @@ const FinalStepPrivate = (props: IProps) => {
           `/new-page/message?type=private&status=success&url=${response.url}&username=${response.username}`
         );
       } catch (error: any) {
-        if (error.message.error === "error with contents") {
+        // 400 = the page didn't pass validation; show the reason and a way back to fix it
+        if (error?.status === 400) {
+          const reason = encodeURIComponent(error.message?.message ?? "");
           navigate(
-            `/new-page/message?type=private&status=error-contents&id=${pageId}`
+            `/new-page/message?type=private&status=error-contents&id=${pageId}&reason=${reason}`
           );
         } else {
           navigate(`/new-page/message?type=private&status=error`);

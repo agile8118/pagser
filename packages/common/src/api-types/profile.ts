@@ -1,4 +1,4 @@
-export namespace ProfileAPI {
+export namespace Profile {
   export interface UserLinks {
     website: string; facebook: string;
     youtube: string; twitter: string; linkedin: string;

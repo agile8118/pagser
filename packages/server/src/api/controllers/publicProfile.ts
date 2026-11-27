@@ -5,10 +5,10 @@ import type {
 import { DB } from "../../database/index.js";
 import { PAGE_STATUS } from "../../database/types.js";
 import { timeSince } from "../../lib/util.js";
-import { PublicProfileAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 
 // Fetch published pages for a public user profile
-const fetchPages = async (req: Request, res: Response) => {
+const fetchPages = async (req: Request, res: Response<API.PublicProfile.FetchPagesResponse>) => {
   const username = req.params.username;
 
   const pages = await DB.findMany<any>(
@@ -29,7 +29,10 @@ const fetchPages = async (req: Request, res: Response) => {
     FROM pages
     JOIN users ON pages.user_id = users.id
     JOIN page_types ON pages.type_id = page_types.id
-    WHERE users.username = $1 AND pages.status_id = $2 AND page_types.type = 'public'
+    WHERE LOWER(users.username) = LOWER($1)
+      AND pages.status_id = $2
+      AND page_types.type = 'public'
+      AND pages.anonymously IS NOT TRUE -- anonymous pages must not be linked to their author
     ORDER BY pages.created_at DESC
     `,
     [username, PAGE_STATUS.publishedId],
@@ -47,12 +50,12 @@ const fetchPages = async (req: Request, res: Response) => {
     contents: page.contents,
   }));
 
-  const body: PublicProfileAPI.FetchPagesResponse = { pages: formattedPages };
+  const body: API.PublicProfile.FetchPagesResponse = { pages: formattedPages };
   res.json(body);
 };
 
 // Fetch shared collections for a public user profile
-const fetchCollections = async (req: Request, res: Response) => {
+const fetchCollections = async (req: Request, res: Response<API.PublicProfile.FetchCollectionsResponse>) => {
   const username = req.params.username;
 
   const collections = await DB.findMany<any>(
@@ -66,7 +69,7 @@ const fetchCollections = async (req: Request, res: Response) => {
       (SELECT COUNT(*) FROM collection_pages WHERE collection_id = collections.id) as page_count
     FROM collections
     JOIN users ON collections.user_id = users.id
-    WHERE users.username = $1 AND collections.shared = true
+    WHERE LOWER(users.username) = LOWER($1) AND collections.shared = true
     ORDER BY collections.created_at DESC
     `,
     [username],
@@ -83,7 +86,7 @@ const fetchCollections = async (req: Request, res: Response) => {
     },
   }));
 
-  const body: PublicProfileAPI.FetchCollectionsResponse = { collections: formattedCollections };
+  const body: API.PublicProfile.FetchCollectionsResponse = { collections: formattedCollections };
   res.json(body);
 };
 

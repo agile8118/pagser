@@ -3,9 +3,10 @@ import request from "supertest";
 
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { ApiMessages, AnalyticsAPI } from "@pagser/common";
+import { ApiMessages, API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import { makePublishedPage } from "./helpers/factories/index.js";
+import { viewStartCookie } from "./helpers/cookies.js";
 
 describe("Analytics", () => {
   describe("POST /api/views/:id", () => {
@@ -17,9 +18,12 @@ describe("Analytics", () => {
         url: "anon-view-page",
       });
 
-      const res = await request(app).post(`/api/views/${page.id}`).send();
+      const res = await request(app)
+        .post(`/api/views/${page.id}`)
+        .set("Cookie", viewStartCookie(page.id))
+        .send();
       assert.equal(res.status, 200);
-      const body = res.body as AnalyticsAPI.TrackViewResponse;
+      const body = res.body as API.Analytics.TrackViewResponse;
       assert.equal(body.message, ApiMessages.SUCCESS);
 
       const rows = await DB.findMany(
@@ -41,6 +45,7 @@ describe("Analytics", () => {
       const res = await request(app)
         .post(`/api/views/${page.id}`)
         .set("authorization", viewer.token)
+        .set("Cookie", viewStartCookie(page.id))
         .send();
       assert.equal(res.status, 200);
 
@@ -60,8 +65,8 @@ describe("Analytics", () => {
         url: "upsert-anon-view",
       });
 
-      await request(app).post(`/api/views/${page.id}`).send();
-      await request(app).post(`/api/views/${page.id}`).send();
+      await request(app).post(`/api/views/${page.id}`).set("Cookie", viewStartCookie(page.id)).send();
+      await request(app).post(`/api/views/${page.id}`).set("Cookie", viewStartCookie(page.id)).send();
 
       const rows = await DB.findMany(
         "SELECT id FROM views WHERE page_id = $1",
@@ -85,7 +90,7 @@ describe("Analytics", () => {
       await agent.get(`/api/public-pages/${page.url}`);
       const res = await agent.post(`/api/views/${page.id}`).send();
       assert.equal(res.status, 200);
-      const recentBody = res.body as AnalyticsAPI.TrackViewResponse;
+      const recentBody = res.body as API.Analytics.TrackViewResponse;
       assert.equal(recentBody.message, "View too recent");
 
       // No view row should have been recorded since the page was just opened
@@ -94,6 +99,32 @@ describe("Analytics", () => {
         [page.id],
       );
       assert.equal(rows.length, 0);
+    });
+
+    it("edge: no view is counted without a viewStart cookie", async () => {
+      const author = await createUser();
+      const page = await makePublishedPage({ userId: author.id, type: "public", url: "no-cookie-view" });
+
+      const res = await request(app).post(`/api/views/${page.id}`).send();
+      assert.equal(res.status, 200);
+      assert.equal((res.body as API.Analytics.TrackViewResponse).message, "View too recent");
+      const rows = await DB.findMany("SELECT id FROM views WHERE page_id = $1", [page.id]);
+      assert.equal(rows.length, 0);
+    });
+
+    it("edge: a viewStart cookie from another page doesn't count", async () => {
+      const author = await createUser();
+      const a = await makePublishedPage({ userId: author.id, type: "public", url: "view-cookie-a" });
+      const b = await makePublishedPage({ userId: author.id, type: "public", url: "view-cookie-b" });
+
+      await request(app).post(`/api/views/${b.id}`).set("Cookie", viewStartCookie(a.id)).send();
+      const rows = await DB.findMany("SELECT id FROM views WHERE page_id = $1", [b.id]);
+      assert.equal(rows.length, 0);
+    });
+
+    it("error: 404 for a page that doesn't exist", async () => {
+      const res = await request(app).post(`/api/views/999999`).set("Cookie", viewStartCookie(999999)).send();
+      assert.equal(res.status, 404);
     });
   });
 });

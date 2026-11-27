@@ -1,4 +1,4 @@
-export namespace RatingAPI {
+export namespace Rating {
   export interface LikedPageItem {
     id: string; url: string; type: "public" | "private";
     contents: { title: string; briefDes: string; };

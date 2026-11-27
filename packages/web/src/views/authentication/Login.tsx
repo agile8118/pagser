@@ -9,7 +9,7 @@ import {
   Button,
   Input,
 } from "@pagser/reusable";
-import { request } from "@pagser/common";
+import { request, API } from "@pagser/common";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -47,12 +47,12 @@ const Login = () => {
   const onForgotPasswordSubmit = () => {
     setLoadingForgotPassword(true);
     axios
-      .post(`/api/forgot-password`, {
+      .post<API.Auth.ForgotPasswordResponse, any, API.Auth.ForgotPasswordBody>(`/api/forgot-password`, {
         email: email,
       })
       .then((response) => {
         setAlertMessage(
-          `Instructions on how to reset your password were sent to ${email}`,
+          `If an account exists for ${email}, we've sent it instructions to reset your password.`,
         );
         setAlertType("success");
         setForgotPassMdl(false);
@@ -73,7 +73,7 @@ const Login = () => {
     setLoading(true);
 
     axios
-      .post(`/api/login`, {
+      .post<API.Auth.LoginResponse, any, API.Auth.LoginBody>(`/api/login`, {
         email,
         password,
       })

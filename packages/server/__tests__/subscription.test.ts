@@ -3,7 +3,7 @@ import request from "supertest";
 
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { SubscriptionAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import { makeSubscription } from "./helpers/factories/index.js";
 
@@ -18,7 +18,7 @@ describe("Subscription", () => {
         .set("authorization", subscriber.token)
         .send();
       assert.equal(res.status, 200);
-      const body = res.body as SubscriptionAPI.ToggleResponse;
+      const body = res.body as API.Subscription.ToggleResponse;
       assert.equal(body.subscribed, true);
       assert.equal(body.subNum, 1);
 
@@ -42,7 +42,7 @@ describe("Subscription", () => {
         .set("authorization", subscriber.token)
         .send();
       assert.equal(res.status, 200);
-      const body = res.body as SubscriptionAPI.ToggleResponse;
+      const body = res.body as API.Subscription.ToggleResponse;
       assert.equal(body.subscribed, false);
       assert.equal(body.subNum, 0);
 
@@ -63,7 +63,7 @@ describe("Subscription", () => {
         .post(`/api/subscription/${author.id}`)
         .set("authorization", b.token)
         .send();
-      const body = res.body as SubscriptionAPI.ToggleResponse;
+      const body = res.body as API.Subscription.ToggleResponse;
       assert.equal(body.subNum, 2);
     });
 
@@ -99,7 +99,7 @@ describe("Subscription", () => {
         .get("/api/subscriptions")
         .set("authorization", subscriber.token);
       assert.equal(res.status, 200);
-      const body = res.body as SubscriptionAPI.FetchSubscriptionsResponse;
+      const body = res.body as API.Subscription.FetchSubscriptionsResponse;
       assert.equal(body.subs.length, 2);
       // newest-first order: b was inserted last → at index 0
       assert.equal(body.subs[0].username, "bobbb");
@@ -114,7 +114,7 @@ describe("Subscription", () => {
         .get("/api/subscriptions")
         .set("authorization", u.token);
       assert.equal(res.status, 200);
-      const body = res.body as SubscriptionAPI.FetchSubscriptionsResponse;
+      const body = res.body as API.Subscription.FetchSubscriptionsResponse;
       assert.deepEqual(body.subs, []);
     });
 

@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { loadingModal, validate, request, alert } from "@pagser/common";
+import { loadingModal, validate, request, alert, API } from "@pagser/common";
 import { Button, Input } from "@pagser/reusable";
 
 const Password = () => {
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -87,18 +88,21 @@ const Password = () => {
     loadingModal("Updating your password...");
 
     try {
-      const response = await request.patch(
+      const response = await request.patch<API.Settings.UpdatePasswordResponse, API.Settings.UpdatePasswordBody>(
         `/settings/password`,
         {
+          currentPassword,
           password,
         },
         { auth: true }
       );
 
+      setCurrentPassword("");
       setPassword("");
       setPasswordError("");
+      confirmPasswordReset();
       setButtonDisabled(true);
-      alert("Password was updated successfully.", "success");
+      alert("Password was updated successfully. Other devices have been signed out.", "success");
     } catch (e) {}
 
     loadingModal();
@@ -115,6 +119,15 @@ const Password = () => {
       >
         <label className="form__label margin-top-2">Change Your Password</label>
         <div className="">
+          <Input
+            placeholder="Current Password"
+            type="password"
+            autoComplete="current-password"
+            onChange={(value) => setCurrentPassword(value)}
+            value={currentPassword}
+          />
+        </div>
+        <div className="margin-top-1">
           <Input
             placeholder="New Password"
             type="password"
@@ -149,7 +162,7 @@ const Password = () => {
             type="submit"
             outlined={true}
             rounded={true}
-            disabled={buttonDisabled}
+            disabled={buttonDisabled || currentPassword.length === 0}
           >
             Change
           </Button>

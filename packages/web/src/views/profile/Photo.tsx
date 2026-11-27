@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { UploadPhoto } from "@pagser/reusable";
-import { request, redirectToLogin, USER_PLACEHOLDER_IMAGE, ProfileAPI, FILE_SIZE_LIMITS } from "@pagser/common";
+import { request, redirectToLogin, USER_PLACEHOLDER_IMAGE, FILE_SIZE_LIMITS, API } from "@pagser/common";
 
 const Photo = () => {
   const [photo, setPhoto] = useState(USER_PLACEHOLDER_IMAGE);
@@ -16,7 +16,7 @@ const Photo = () => {
       _isMounted = true;
       try {
         // Get the user photo from server
-        const response = await request.get<ProfileAPI.GetProfileResponse>(`/profile`, { auth: true, alert: false });
+        const response = await request.get<API.Profile.GetProfileResponse>(`/profile`, { auth: true, alert: false });
 
         const user = response.user;
         if (_isMounted) {

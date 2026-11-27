@@ -3,7 +3,7 @@ import request from "supertest";
 
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { ApiMessages, HistoryAPI } from "@pagser/common";
+import { ApiMessages, API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import {
   makeHistoryEntry,
@@ -36,7 +36,7 @@ describe("History", () => {
         .get("/api/history")
         .set("authorization", viewer.token);
       assert.equal(res.status, 200);
-      const body = res.body as HistoryAPI.FetchHistoryResponse;
+      const body = res.body as API.History.FetchHistoryResponse;
       assert.equal(body.results.length, 2);
       assert.equal(body.results[0].url, "h2");
       assert.equal(body.results[1].url, "h1");
@@ -62,7 +62,7 @@ describe("History", () => {
       const res = await request(app)
         .get("/api/history?filterBy=public")
         .set("authorization", viewer.token);
-      const filterBody = res.body as HistoryAPI.FetchHistoryResponse;
+      const filterBody = res.body as API.History.FetchHistoryResponse;
       assert.equal(filterBody.results.length, 1);
       assert.equal(filterBody.results[0].type, "public");
       assert.equal(filterBody.filterBy, "public");
@@ -82,7 +82,7 @@ describe("History", () => {
       const res = await request(app)
         .get("/api/history")
         .set("authorization", b.token);
-      const isoBody = res.body as HistoryAPI.FetchHistoryResponse;
+      const isoBody = res.body as API.History.FetchHistoryResponse;
       assert.deepEqual(isoBody.results, []);
     });
 

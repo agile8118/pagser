@@ -3547,10 +3547,10 @@ core-js@^3.22.1:
   resolved "https://registry.npmjs.org/core-js/-/core-js-3.23.5.tgz"
   integrity sha512-7Vh11tujtAZy82da4duVreQysIoO2EvVrur7y6IzZkH1IHPSekuDi8Vuw1+YKjkbfWLRD7Nc9ICQ/sIUDutcyg==
 
-cpeak@^2.9.2:
-  version "2.9.2"
-  resolved "https://registry.yarnpkg.com/cpeak/-/cpeak-2.9.2.tgz#703f5f01b03b5cc454f615c850e440fef3c2216a"
-  integrity sha512-vYHJlvYbQJVz4JjedR8PzyjhND2NminFxbAFgVVsY/+C3MuXlb2VAL+UElt1UQ5E2EvV7e+fuo3rjtA8+QCQrg==
+cpeak@2.11.0:
+  version "2.11.0"
+  resolved "https://registry.yarnpkg.com/cpeak/-/cpeak-2.11.0.tgz#a84db111b73bd1f08b33e1df31a5529c43e2b535"
+  integrity sha512-1hTzDAZW5kkBLkjKBD5tDK2DH3PaPb7d9e/op+bfaGiOSEqTRIuUqhLo6tS2NtkT/OCZx2vc28KS6i9yKCl9ag==
 
 cross-argv@^2.0.0:
   version "2.0.0"

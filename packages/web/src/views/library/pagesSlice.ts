@@ -1,5 +1,5 @@
 import { alert, request, util, loadingModal } from "@pagser/common";
-import type { PublicProfileAPI, UserPagesAPI, HistoryAPI, ReadLaterAPI, RatingAPI } from "@pagser/common";
+import type { API } from "@pagser/common";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 import { AppThunk, RootState } from "./store";
@@ -31,29 +31,37 @@ export type TKind =
 
 // Union of all actual server response types. Changing a field in any of these
 // shared types will produce a compile error in extractList() below.
+// The DELETE body of each kind's list
+type RemovePagesBody =
+  | API.UserPages.DeletePublishedPagesBody
+  | API.UserPages.DeleteDraftPagesBody
+  | API.History.RemoveHistoryBody
+  | API.ReadLater.RemoveBody
+  | API.Rating.RemoveLikedPagesBody;
+
 type FetchPagesResponse =
-  | UserPagesAPI.FetchPublishedPagesResponse
-  | UserPagesAPI.FetchDraftPagesResponse
-  | HistoryAPI.FetchHistoryResponse
-  | ReadLaterAPI.FetchResponse
-  | RatingAPI.FetchLikedPagesResponse
-  | PublicProfileAPI.FetchPagesResponse;
+  | API.UserPages.FetchPublishedPagesResponse
+  | API.UserPages.FetchDraftPagesResponse
+  | API.History.FetchHistoryResponse
+  | API.ReadLater.FetchResponse
+  | API.Rating.FetchLikedPagesResponse
+  | API.PublicProfile.FetchPagesResponse;
 
 // Binds each kind to its concrete response type, enforcing the contract at compile time.
 function extractList(kind: TKind, response: FetchPagesResponse): IPage[] {
   switch (kind) {
     case "user-pages/published":
-      return (response as UserPagesAPI.FetchPublishedPagesResponse).results;
+      return (response as API.UserPages.FetchPublishedPagesResponse).results;
     case "user-pages/draft":
-      return (response as UserPagesAPI.FetchDraftPagesResponse).results;
+      return (response as API.UserPages.FetchDraftPagesResponse).results;
     case "history":
-      return (response as HistoryAPI.FetchHistoryResponse).results;
+      return (response as API.History.FetchHistoryResponse).results;
     case "read-later":
-      return (response as ReadLaterAPI.FetchResponse).pages;
+      return (response as API.ReadLater.FetchResponse).pages;
     case "liked-pages":
-      return (response as RatingAPI.FetchLikedPagesResponse).results;
+      return (response as API.Rating.FetchLikedPagesResponse).results;
     case "PB-pages":
-      return (response as PublicProfileAPI.FetchPagesResponse).pages;
+      return (response as API.PublicProfile.FetchPagesResponse).pages;
   }
 }
 
@@ -140,7 +148,7 @@ export const removePages =
   async (dispatch, getState) => {
     loadingModal("Loading...");
 
-    await request.delete(`/${kind}`, {
+    await request.delete<unknown, RemovePagesBody>(`/${kind}`, {
       data: { ids: getState().pages.selected },
       auth: true,
     });

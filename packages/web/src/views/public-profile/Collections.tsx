@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { request, CollectionAPI } from "@pagser/common";
+import { request, API } from "@pagser/common";
 import { Loading } from "@pagser/reusable";
 import Collection from "../../partials/CollectionThumbnail";
 
@@ -12,7 +12,7 @@ const Collections = () => {
 
   // Send a request to fetch the list of collections
   const fetchCollections = async () => {
-    const response = await request.get<CollectionAPI.FetchSharedResponse>(
+    const response = await request.get<API.Collection.FetchSharedResponse>(
       `/collections/shared/${window.location.pathname.split("/")[2]}`,
       {
         auth: true,

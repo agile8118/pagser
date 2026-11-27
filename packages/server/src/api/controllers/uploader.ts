@@ -22,12 +22,7 @@ import {
   storageBucket,
   getPublicUrl,
 } from "../services/storage.js";
-import {
-  UploaderAPI,
-  ProfileAPI,
-  CollectionAPI,
-  FILE_SIZE_LIMITS,
-} from "@pagser/common";
+import { FILE_SIZE_LIMITS, API } from "@pagser/common";
 
 sharp.cache(false);
 sharp.concurrency(1);
@@ -84,6 +79,27 @@ function readImageBody(req: Request, maxBytes: number): Promise<Buffer> {
   });
 }
 
+// Reads the crop rectangle from the query string; rejects missing or nonsensical values
+function parseCrop(req: Request) {
+  const [x, y, width, height] = ["x", "y", "width", "height"].map((k) =>
+    Math.round(Number(req.query[k])),
+  );
+  if (![x, y, width, height].every(Number.isFinite) || x < 0 || y < 0 || width < 1 || height < 1) {
+    req.resume(); // discard the uploaded body so the error response can be delivered
+    throw { status: 400, message: "Invalid crop area." };
+  }
+  return { x, y, width, height };
+}
+
+// Runs a sharp pipeline, turning decode/crop failures into a 400 instead of a 500
+async function processImage(run: () => Promise<Buffer>): Promise<Buffer> {
+  try {
+    return await run();
+  } catch (e: any) {
+    throw { status: 400, message: "The image couldn't be processed. Check the file and crop area." };
+  }
+}
+
 async function deleteFromS3(key: string) {
   await s3Client.send(
     new DeleteObjectCommand({ Bucket: storageBucket, Key: key }),
@@ -109,14 +125,11 @@ async function uploadBufferToS3(
 }
 
 // Upload a page thumbnail — creates a full-size (1200px wide) and cropped (400x225) variant
-const uploadPagePhoto = async (req: Request, res: Response) => {
+const uploadPagePhoto = async (req: Request, res: Response<API.Uploader.UploadPagePhotoResponse>) => {
   const pageId = req.params.id;
   const MAX_FILE_SIZE = FILE_SIZE_LIMITS.PAGE_PHOTO;
 
-  const x = Math.round(Number(req.query.x));
-  const y = Math.round(Number(req.query.y));
-  const width = Math.round(Number(req.query.width));
-  const height = Math.round(Number(req.query.height));
+  const { x, y, width, height } = parseCrop(req);
 
   const page = await DB.find<IPage>(
     "SELECT photo_key, cropped_photo_key FROM pages WHERE id = $1",
@@ -126,16 +139,20 @@ const uploadPagePhoto = async (req: Request, res: Response) => {
   const buffer = await readImageBody(req, MAX_FILE_SIZE);
 
   // 50 megapixels should be enough for any reasonable photo, prevents DoS with huge images
-  const originalBuf = await sharp(buffer, { limitInputPixels: 50_000_000 })
-    .resize(1200, null, { withoutEnlargement: true })
-    .jpeg({ quality: 85 })
-    .toBuffer();
+  const originalBuf = await processImage(() =>
+    sharp(buffer, { limitInputPixels: 50_000_000 })
+      .resize(1200, null, { withoutEnlargement: true })
+      .jpeg({ quality: 85 })
+      .toBuffer(),
+  );
 
-  const croppedBuf = await sharp(buffer, { limitInputPixels: 50_000_000 })
-    .extract({ left: x, top: y, width, height })
-    .resize(400, 225)
-    .jpeg({ quality: 85 })
-    .toBuffer();
+  const croppedBuf = await processImage(() =>
+    sharp(buffer, { limitInputPixels: 50_000_000 })
+      .extract({ left: x, top: y, width, height })
+      .resize(400, 225)
+      .jpeg({ quality: 85 })
+      .toBuffer(),
+  );
 
   const originalKey = `images/pages/${crypto.randomUUID()}.jpg`;
   const croppedKey = `images/pages/${crypto.randomUUID()}.jpg`;
@@ -167,7 +184,7 @@ const uploadPagePhoto = async (req: Request, res: Response) => {
       : Promise.resolve(),
   ]);
 
-  const body: UploaderAPI.UploadPagePhotoResponse = {
+  const body: API.Uploader.UploadPagePhotoResponse = {
     message: "image-uploaded",
     image: originalUrl,
   };
@@ -175,7 +192,7 @@ const uploadPagePhoto = async (req: Request, res: Response) => {
 };
 
 // Upload an attach file for a page — streamed directly to S3, no transformation
-const uploadPageAttachFile = async (req: Request, res: Response) => {
+const uploadPageAttachFile = async (req: Request, res: Response<API.Uploader.UploadAttachFileResponse>) => {
   const pageId = req.params.id;
   const MAX_FILE_SIZE = FILE_SIZE_LIMITS.ATTACH_FILE;
   const filename = decodeURIComponent(String(req.query.filename || ""));
@@ -184,6 +201,14 @@ const uploadPageAttachFile = async (req: Request, res: Response) => {
     throw {
       status: 400,
       message: "File name is missing or exceeds 100 characters.",
+    };
+  }
+
+  // Slashes would break the download route (/attach-files/:name), control chars break headers
+  if (/[\/\\\x00-\x1f\x7f]/.test(filename) || filename === "." || filename === "..") {
+    throw {
+      status: 400,
+      message: "File name contains characters that aren't allowed.",
     };
   }
 
@@ -206,7 +231,8 @@ const uploadPageAttachFile = async (req: Request, res: Response) => {
     };
   }
 
-  const key = `attach-files/${pageId}/${filename}`;
+  // The random segment makes the public storage URL unguessable
+  const key = `attach-files/${pageId}/${crypto.randomUUID()}/${filename}`;
   const pass = new PassThrough();
 
   const upload = new Upload({
@@ -217,25 +243,32 @@ const uploadPageAttachFile = async (req: Request, res: Response) => {
   let bytesRead = 0;
   let failed = false;
 
-  req
-    .pipe(
-      new Transform({
-        transform(chunk, _enc, callback) {
-          bytesRead += chunk.length;
-          if (bytesRead > MAX_FILE_SIZE) {
-            failed = true;
-            pass.destroy();
-            return callback(
-              new Error(
-                `Maximum file size is ${MAX_FILE_SIZE / 1_000_000} MB.`,
-              ),
-            );
-          }
-          callback(null, chunk);
-        },
-      }),
-    )
-    .pipe(pass);
+  const limiter = new Transform({
+    transform(chunk, _enc, callback) {
+      bytesRead += chunk.length;
+      if (bytesRead > MAX_FILE_SIZE) {
+        failed = true;
+        return callback(
+          new Error(`Maximum file size is ${MAX_FILE_SIZE / 1_000_000} MB.`),
+        );
+      }
+      callback(null, chunk);
+    },
+  });
+
+  // Every stream in the chain needs an error listener: an unhandled 'error' event is
+  // thrown as an uncaught exception and takes the whole process down.
+  const stop = (err: Error) => {
+    req.unpipe(limiter);
+    req.resume(); // drain the rest of the body so the error response can still be sent
+    pass.destroy(err);
+    upload.abort().catch(() => {});
+  };
+  limiter.on("error", stop);
+  pass.on("error", () => {});
+  req.on("error", stop);
+
+  req.pipe(limiter).pipe(pass);
 
   try {
     await upload.done();
@@ -258,14 +291,14 @@ const uploadPageAttachFile = async (req: Request, res: Response) => {
     name: filename,
   });
 
-  const body: UploaderAPI.UploadAttachFileResponse = {
+  const body: API.Uploader.UploadAttachFileResponse = {
     message: "file uploaded",
   };
   res.json(body);
 };
 
 // Upload an inline body image, resizes to max 1200px wide and stores in S3
-const uploadBodyImage = async (req: Request, res: Response) => {
+const uploadBodyImage = async (req: Request, res: Response<API.Uploader.UploadBodyImageResponse>) => {
   const pageId = req.params.id;
   const MAX_FILE_SIZE = FILE_SIZE_LIMITS.BODY_IMAGE;
 
@@ -273,16 +306,18 @@ const uploadBodyImage = async (req: Request, res: Response) => {
     pageId,
   ]);
 
-  if (!page || page.user_id !== req.user.id) {
+  if (!page || String(page.user_id) !== String(req.user.id)) {
     throw { status: 403, message: "You don't have permission." };
   }
 
   const buffer = await readImageBody(req, MAX_FILE_SIZE);
 
-  const resized = await sharp(buffer, { limitInputPixels: 50_000_000 })
-    .resize(1200, null, { withoutEnlargement: true })
-    .jpeg({ quality: 85 })
-    .toBuffer();
+  const resized = await processImage(() =>
+    sharp(buffer, { limitInputPixels: 50_000_000 })
+      .resize(1200, null, { withoutEnlargement: true })
+      .jpeg({ quality: 85 })
+      .toBuffer(),
+  );
 
   const key = `images/body/${pageId}/${crypto.randomUUID()}.jpg`;
   const url = await uploadBufferToS3(key, resized);
@@ -291,7 +326,7 @@ const uploadBodyImage = async (req: Request, res: Response) => {
 };
 
 // Upload user profile photo — cropped to 400x400
-const uploadUserPhoto = async (req: Request, res: Response) => {
+const uploadUserPhoto = async (req: Request, res: Response<API.Profile.UploadProfilePhotoResponse>) => {
   const userId = req.user.id;
   const MAX_FILE_SIZE = FILE_SIZE_LIMITS.USER_PHOTO;
 
@@ -301,18 +336,17 @@ const uploadUserPhoto = async (req: Request, res: Response) => {
   );
   const prevKey = user?.photo_key;
 
-  const x = Math.round(Number(req.query.x));
-  const y = Math.round(Number(req.query.y));
-  const width = Math.round(Number(req.query.width));
-  const height = Math.round(Number(req.query.height));
+  const { x, y, width, height } = parseCrop(req);
 
   const buffer = await readImageBody(req, MAX_FILE_SIZE);
 
-  const processed = await sharp(buffer, { limitInputPixels: 50_000_000 })
-    .extract({ left: x, top: y, width, height })
-    .resize(400, 400)
-    .jpeg({ quality: 85 })
-    .toBuffer();
+  const processed = await processImage(() =>
+    sharp(buffer, { limitInputPixels: 50_000_000 })
+      .extract({ left: x, top: y, width, height })
+      .resize(400, 400)
+      .jpeg({ quality: 85 })
+      .toBuffer(),
+  );
 
   const key = `images/users/${crypto.randomUUID()}.jpg`;
   await uploadBufferToS3(key, processed);
@@ -327,7 +361,7 @@ const uploadUserPhoto = async (req: Request, res: Response) => {
 
   if (prevKey) await deleteFromS3(prevKey).catch(() => {});
 
-  const body: ProfileAPI.UploadProfilePhotoResponse = {
+  const body: API.Profile.UploadProfilePhotoResponse = {
     message: "image-uploaded",
     image: url,
   };
@@ -335,7 +369,7 @@ const uploadUserPhoto = async (req: Request, res: Response) => {
 };
 
 // Upload collection cover photo — resized to 800px wide
-const uploadCollectionPhoto = async (req: Request, res: Response) => {
+const uploadCollectionPhoto = async (req: Request, res: Response<API.Collection.UploadPhotoResponse>) => {
   const collectionId = req.params.id;
   const userId = req.user.id;
   const MAX_FILE_SIZE = FILE_SIZE_LIMITS.COLLECTION_PHOTO;
@@ -351,18 +385,17 @@ const uploadCollectionPhoto = async (req: Request, res: Response) => {
 
   const prevKey = collection.photo_key;
 
-  const x = Math.round(Number(req.query.x));
-  const y = Math.round(Number(req.query.y));
-  const width = Math.round(Number(req.query.width));
-  const height = Math.round(Number(req.query.height));
+  const { x, y, width, height } = parseCrop(req);
 
   const buffer = await readImageBody(req, MAX_FILE_SIZE);
 
-  const processed = await sharp(buffer, { limitInputPixels: 50_000_000 })
-    .extract({ left: x, top: y, width, height })
-    .resize(800)
-    .jpeg({ quality: 85 })
-    .toBuffer();
+  const processed = await processImage(() =>
+    sharp(buffer, { limitInputPixels: 50_000_000 })
+      .extract({ left: x, top: y, width, height })
+      .resize(800)
+      .jpeg({ quality: 85 })
+      .toBuffer(),
+  );
 
   const key = `images/collections/${crypto.randomUUID()}.jpg`;
   await uploadBufferToS3(key, processed);
@@ -377,7 +410,7 @@ const uploadCollectionPhoto = async (req: Request, res: Response) => {
 
   if (prevKey) await deleteFromS3(prevKey).catch(() => {});
 
-  const body: CollectionAPI.UploadPhotoResponse = {
+  const body: API.Collection.UploadPhotoResponse = {
     message: "image-uploaded",
     image: url,
   };

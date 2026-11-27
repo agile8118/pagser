@@ -71,7 +71,9 @@ const Author = () => {
             >
               {author.name}
             </a>
-            <div>{author.subscribersCount} Subscribers</div>
+            <div>
+              {author.subscribersCount} {author.subscribersCount === 1 ? "Subscriber" : "Subscribers"}
+            </div>
           </div>
           {/* Subscribe button */}
           <div className="page__author__sub">

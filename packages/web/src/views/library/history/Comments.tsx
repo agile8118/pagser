@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { util, request, CommentAPI } from "@pagser/common";
+import { util, request, API } from "@pagser/common";
 import { Loading } from "@pagser/reusable";
 import Header from "./Header";
 
@@ -28,7 +28,7 @@ const Comments = () => {
   // Sends a request to server to fetch the list of comments user has written
   const fetchComments = async () => {
     setLoading(true);
-    const response = await request.get<CommentAPI.CommentsHistoryResponse>(`/comments/history`, {
+    const response = await request.get<API.Comment.CommentsHistoryResponse>(`/comments/history`, {
       auth: true,
     });
 

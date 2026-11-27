@@ -15,7 +15,7 @@ import {
   IAttachFile,
 } from "../../database/types.js";
 import { timeSince } from "../../lib/util.js";
-import { UserPagesAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 import {
   storageClient as s3Client,
   storageBucket,
@@ -96,7 +96,7 @@ const cleanupPageFiles = async (pageId: number) => {
 };
 
 // Fetch published pages for the current user
-const fetchPublishedPages = async (req: Request, res: Response) => {
+const fetchPublishedPages = async (req: Request, res: Response<API.UserPages.FetchPublishedPagesResponse>) => {
   const userId = req.user.id;
   const filterBy = (req.query.filterBy || "all") as string;
 
@@ -144,12 +144,12 @@ const fetchPublishedPages = async (req: Request, res: Response) => {
     },
   }));
 
-  const body: UserPagesAPI.FetchPublishedPagesResponse = { results: formattedPages, filterBy };
+  const body: API.UserPages.FetchPublishedPagesResponse = { results: formattedPages, filterBy };
   res.json(body);
 };
 
 // Fetch draft pages for the current user
-const fetchDraftPages = async (req: Request, res: Response) => {
+const fetchDraftPages = async (req: Request, res: Response<API.UserPages.FetchDraftPagesResponse>) => {
   const userId = req.user.id;
 
   const pages = await DB.findMany<any>(
@@ -171,14 +171,14 @@ const fetchDraftPages = async (req: Request, res: Response) => {
     updatedAt: timeSince(page.updated_at),
   }));
 
-  const body: UserPagesAPI.FetchDraftPagesResponse = { results: formattedPages };
+  const body: API.UserPages.FetchDraftPagesResponse = { results: formattedPages };
   res.json(body);
 };
 
 // Delete draft pages for the current user
-const deleteDraftPages = async (req: Request, res: Response) => {
+const deleteDraftPages = async (req: Request<API.UserPages.DeleteDraftPagesBody>, res: Response<API.UserPages.DeleteDraftPagesResponse>) => {
   const userId = req.user.id;
-  const { ids } = req.body;
+  const { ids } = req.body!;
 
   if (!ids || !Array.isArray(ids) || ids.length === 0) {
     throw { status: 400, message: "Invalid ids array" };
@@ -202,14 +202,14 @@ const deleteDraftPages = async (req: Request, res: Response) => {
 
   await DB.query(query, [...ids, userId, PAGE_STATUS.draftId]);
 
-  const bodyDraft: UserPagesAPI.DeleteDraftPagesResponse = { message: "success" };
+  const bodyDraft: API.UserPages.DeleteDraftPagesResponse = { message: "success" };
   res.json(bodyDraft);
 };
 
 // Delete published pages for the current user (bulk)
-const deletePublishedPages = async (req: Request, res: Response) => {
+const deletePublishedPages = async (req: Request<API.UserPages.DeletePublishedPagesBody>, res: Response<API.UserPages.DeletePublishedPagesResponse>) => {
   const userId = req.user.id;
-  const { ids } = req.body;
+  const { ids } = req.body!;
 
   if (!ids || !Array.isArray(ids) || ids.length === 0) {
     throw { status: 400, message: "Invalid ids array" };
@@ -233,7 +233,7 @@ const deletePublishedPages = async (req: Request, res: Response) => {
 
   await DB.query(query, [...ids, userId, PAGE_STATUS.publishedId]);
 
-  const bodyPublished: UserPagesAPI.DeletePublishedPagesResponse = { message: "success" };
+  const bodyPublished: API.UserPages.DeletePublishedPagesResponse = { message: "success" };
   res.json(bodyPublished);
 };
 

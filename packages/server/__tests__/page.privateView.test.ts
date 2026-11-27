@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import request from "supertest";
 import app from "../src/app.js";
-import { PagesAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import { makePublishedPage } from "./helpers/factories/index.js";
 
@@ -21,7 +21,7 @@ describe("Page private view", () => {
         .set("authorization", u.token);
 
       assert.equal(res.status, 200);
-      const body = res.body as PagesAPI.FetchPrivatePageResponse;
+      const body = res.body as API.Pages.FetchPrivatePageResponse;
       assert.equal(body.page.contents.title, "Private page");
       assert.equal(body.viewer.status, "owner");
     });
@@ -41,7 +41,7 @@ describe("Page private view", () => {
         .set("authorization", visitor.token);
 
       assert.equal(res.status, 200);
-      const body = res.body as PagesAPI.FetchPrivatePageResponse;
+      const body = res.body as API.Pages.FetchPrivatePageResponse;
       assert.equal(body.page.contents.title, "Shared private page");
       assert.equal(body.viewer.status, "authenticated");
     });
@@ -59,7 +59,7 @@ describe("Page private view", () => {
         .get(`/api/${owner.username}/${page.url}`);
 
       assert.equal(res.status, 200);
-      const body = res.body as PagesAPI.FetchPrivatePageResponse;
+      const body = res.body as API.Pages.FetchPrivatePageResponse;
       assert.equal(body.page.contents.title, "Link-shared private page");
       assert.equal(body.viewer.status, "spectator");
     });

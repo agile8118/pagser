@@ -5,10 +5,10 @@ import type {
 import { DB } from "../../database/index.js";
 import { PAGE_TYPE } from "../../database/types.js";
 import { timeSince } from "../../lib/util.js";
-import { ReadLaterAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 
 // Toggle page in/out of read-later list
-const toggle = async (req: Request, res: Response) => {
+const toggle = async (req: Request, res: Response<API.ReadLater.ToggleResponse>) => {
   const userId = req.user.id;
   const pageId = req.params.id;
 
@@ -22,22 +22,22 @@ const toggle = async (req: Request, res: Response) => {
       userId,
       pageId,
     ]);
-    const off: ReadLaterAPI.ToggleResponse = { readLater: false };
+    const off: API.ReadLater.ToggleResponse = { readLater: false };
     res.json(off);
   } else {
     await DB.insert(`read_later`, {
       user_id: parseInt(userId),
       page_id: parseInt(pageId),
     });
-    const on: ReadLaterAPI.ToggleResponse = { readLater: true };
+    const on: API.ReadLater.ToggleResponse = { readLater: true };
     res.json(on);
   }
 };
 
 // Remove pages from read-later list
-const remove = async (req: Request, res: Response) => {
+const remove = async (req: Request<API.ReadLater.RemoveBody>, res: Response<API.ReadLater.RemoveResponse>) => {
   const userId = req.user.id;
-  const { ids } = req.body;
+  const { ids } = req.body!;
 
   if (!ids || !Array.isArray(ids) || ids.length === 0) {
     throw { status: 400, message: "Invalid ids array" };
@@ -51,12 +51,12 @@ const remove = async (req: Request, res: Response) => {
 
   await DB.query(query, [...ids, userId]);
 
-  const body: ReadLaterAPI.RemoveResponse = { message: "success" };
+  const body: API.ReadLater.RemoveResponse = { message: "success" };
   res.json(body);
 };
 
 // Fetch user's read-later list
-const fetch = async (req: Request, res: Response) => {
+const fetch = async (req: Request, res: Response<API.ReadLater.FetchResponse>) => {
   const userId = req.user.id;
   const filterBy = (req.query.filterBy || "all") as string;
   const sortBy = (req.query.sortBy || "date-added-asc") as string;
@@ -74,7 +74,7 @@ const fetch = async (req: Request, res: Response) => {
         'title', pages.title,
         'briefDes', pages.brief_description
       ) as contents,
-      users.username,
+      CASE WHEN pages.anonymously AND page_types.type = 'public' THEN '' ELSE users.username END AS username,
       read_later.created_at as date_added
     FROM read_later
     JOIN pages ON read_later.page_id = pages.id
@@ -114,10 +114,10 @@ const fetch = async (req: Request, res: Response) => {
     author: {
       username: page.username,
     },
-    dateVisited: timeSince(page.date_published),
+    dateVisited: timeSince(page.date_added), // when it was added to the list
   }));
 
-  const body: ReadLaterAPI.FetchResponse = { pages: formattedPages, sortBy, filterBy };
+  const body: API.ReadLater.FetchResponse = { pages: formattedPages, sortBy, filterBy };
   res.json(body);
 };
 

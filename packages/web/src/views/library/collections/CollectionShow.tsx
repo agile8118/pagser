@@ -9,7 +9,7 @@ import {
   Textarea,
   Loading,
 } from "@pagser/reusable";
-import { loadingModal, alert, request, CollectionAPI, COLLECTION_PLACEHOLDER_IMAGE, FILE_SIZE_LIMITS } from "@pagser/common";
+import { loadingModal, alert, request, COLLECTION_PLACEHOLDER_IMAGE, FILE_SIZE_LIMITS, API } from "@pagser/common";
 
 const CollectionShow = () => {
   const [infoStatus, setInfoStatus] = useState<"normal" | "editing">("normal");
@@ -48,7 +48,7 @@ const CollectionShow = () => {
   const fetchCollectionData = async (id: string) => {
     setLoading(true);
     try {
-      const response = await request.get<CollectionAPI.FetchOneResponse>(`/collection/${id}`, {
+      const response = await request.get<API.Collection.FetchOneResponse>(`/collection/${id}`, {
         auth: true,
         alert: false,
       });
@@ -79,9 +79,9 @@ const CollectionShow = () => {
   const toggleInLibrary = async () => {
     loadingModal("Loading...");
     try {
-      const response = await request.post<CollectionAPI.ToggleLibraryResponse>(
+      const response = await request.post<API.Collection.ToggleLibraryResponse>(
         `/collection/toggle-library/${id}`,
-        {},
+        null,
         {
           auth: true,
         }
@@ -112,9 +112,9 @@ const CollectionShow = () => {
     loadingModal("Loading...");
 
     try {
-      const response = await request.post<CollectionAPI.SharingResponse>(
+      const response = await request.post<API.Collection.SharingResponse>(
         `/collection/sharing/${id}`,
-        {},
+        null,
         {
           auth: true,
         }
@@ -140,7 +140,7 @@ const CollectionShow = () => {
     loadingModal("Saving...");
 
     try {
-      await request.put(
+      await request.put<API.Collection.UpdateInfoResponse, API.Collection.UpdateInfoBody>(
         `/collection/info/${id}`,
         { name: inputName, description: inputDesc },
         {
@@ -162,7 +162,7 @@ const CollectionShow = () => {
   const deleteCollection = async () => {
     loadingModal("Loading...");
     try {
-      await request.delete(`/collection/${id}`, {
+      await request.delete<API.Collection.DeleteCollectionResponse>(`/collection/${id}`, {
         auth: true,
       });
       loadingModal();
@@ -177,7 +177,7 @@ const CollectionShow = () => {
     loadingModal("Loading...");
 
     try {
-      await request.put(
+      await request.put<API.Collection.RemovePagesResponse, API.Collection.RemovePagesBody>(
         `/collection/remove-pages/${id}`,
         { pageIds: selectedPages },
         {

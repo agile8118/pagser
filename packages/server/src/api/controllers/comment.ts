@@ -4,21 +4,63 @@ import type {
 } from "cpeak";
 import { DB } from "../../database/index.js";
 import { IComment } from "../../database/types.js";
-import { timeSince } from "../../lib/util.js";
-import { USER_PLACEHOLDER_IMAGE, CommentAPI } from "@pagser/common";
+import { timeSince, isPositiveIntString } from "../../lib/util.js";
+import { PAGE_STATUS } from "../../database/types.js";
+import { USER_PLACEHOLDER_IMAGE, API, ApiMessages } from "@pagser/common";
+
+const MAX_COMMENT_LENGTH = 5000;
+
+// Returns the trimmed comment text, or throws a 400 if it's empty, too long, or not text
+const cleanCommentText = (text: unknown): string => {
+  const trimmed = typeof text === "string" ? text.trim() : "";
+  if (trimmed.length === 0 || trimmed.length > MAX_COMMENT_LENGTH) {
+    throw { status: 400, message: ApiMessages.INVALID_COMMENT };
+  }
+  return trimmed;
+};
 
 // Add a comment to a page
-const addComment = async (req: Request, res: Response) => {
+const addComment = async (req: Request<API.Comment.AddCommentBody>, res: Response<API.Comment.AddCommentResponse>) => {
   const userId = req.user.id;
   const pageId = req.params.pageId;
-  const { text, inReplyTo, inReplyToCommentReply } = req.body;
+  const { text, inReplyTo, inReplyToCommentReply } = req.body ?? ({} as API.Comment.AddCommentBody);
 
-  if (!text || text.trim().length === 0) {
-    throw { status: 400, message: "Comment text is required" };
+  if (!isPositiveIntString(pageId)) throw { status: 404, message: ApiMessages.PAGE_NOT_FOUND };
+  const cleanText = cleanCommentText(text);
+
+  // Only published pages with comments enabled accept comments
+  const page = await DB.find<{ status_id: number; comments_disabled: boolean }>(
+    `SELECT status_id, comments_disabled FROM pages WHERE id = $1`,
+    [pageId],
+  );
+  if (!page || page.status_id !== PAGE_STATUS.publishedId) {
+    throw { status: 404, message: ApiMessages.PAGE_NOT_FOUND };
+  }
+  if (page.comments_disabled) throw { status: 403, message: ApiMessages.COMMENTS_DISABLED };
+
+  // A reply must point at a top-level comment on this same page, and a reply-to-a-reply
+  // must point at a reply inside that same thread
+  if (inReplyTo) {
+    if (!isPositiveIntString(inReplyTo)) throw { status: 400, message: ApiMessages.COMMENT_NOT_FOUND };
+    const parent = await DB.find(
+      `SELECT id FROM comments WHERE id = $1 AND page_id = $2 AND in_reply_to IS NULL`,
+      [inReplyTo, pageId],
+    );
+    if (!parent) throw { status: 400, message: ApiMessages.COMMENT_NOT_FOUND };
+  }
+  if (inReplyToCommentReply) {
+    if (!inReplyTo || !isPositiveIntString(inReplyToCommentReply)) {
+      throw { status: 400, message: ApiMessages.COMMENT_NOT_FOUND };
+    }
+    const reply = await DB.find(
+      `SELECT id FROM comments WHERE id = $1 AND in_reply_to = $2`,
+      [inReplyToCommentReply, inReplyTo],
+    );
+    if (!reply) throw { status: 400, message: ApiMessages.COMMENT_NOT_FOUND };
   }
 
   const comment = await DB.insert<IComment>(`comments`, {
-    text: text.trim(),
+    text: cleanText,
     page_id: parseInt(pageId),
     user_id: parseInt(userId),
     in_reply_to: inReplyTo ? parseInt(inReplyTo) : undefined,
@@ -50,7 +92,7 @@ const addComment = async (req: Request, res: Response) => {
     ? String(fullComment.in_reply_to)
     : null;
 
-  const body: CommentAPI.AddCommentResponse = {
+  const body: API.Comment.AddCommentResponse = {
     comment: {
       id: String(fullComment.id),
       text: fullComment.text,
@@ -77,9 +119,12 @@ const addComment = async (req: Request, res: Response) => {
 };
 
 // Fetch comments for a page (with pagination)
-const fetchComments = async (req: Request, res: Response) => {
+const fetchComments = async (req: Request, res: Response<API.Comment.FetchCommentsResponse>) => {
   const pageId = req.params.pageId;
-  const portion = parseInt((req.query.portion as string) || "1");
+  if (!isPositiveIntString(pageId)) throw { status: 404, message: ApiMessages.PAGE_NOT_FOUND };
+  // portion is 1-based; anything missing, zero, negative, or non-numeric means the first one
+  const requested = parseInt((req.query.portion as string) || "1", 10);
+  const portion = Number.isFinite(requested) && requested >= 1 ? Math.min(requested, 100000) : 1;
   const limit = 10;
   const offset = (portion - 1) * limit;
 
@@ -115,7 +160,7 @@ const fetchComments = async (req: Request, res: Response) => {
     [pageId],
   );
 
-  const formattedComments = (comments || []).map((c: any): CommentAPI.CommentItem => ({
+  const formattedComments = (comments || []).map((c: any): API.Comment.CommentItem => ({
     id: String(c.id),
     text: c.text,
     author: {
@@ -136,7 +181,7 @@ const fetchComments = async (req: Request, res: Response) => {
     inReplyTo: c.in_reply_to,
   }));
 
-  const body: CommentAPI.FetchCommentsResponse = {
+  const body: API.Comment.FetchCommentsResponse = {
     comments: formattedComments,
     userId,
     length: parseInt(totalCount?.count || "0"),
@@ -145,9 +190,11 @@ const fetchComments = async (req: Request, res: Response) => {
 };
 
 // Fetch replies to a comment
-const fetchReplies = async (req: Request, res: Response) => {
+const fetchReplies = async (req: Request, res: Response<API.Comment.FetchRepliesResponse>) => {
   const commentId = req.params.id;
   const userId = req.user?.id;
+
+  if (!isPositiveIntString(commentId)) throw { status: 404, message: ApiMessages.COMMENT_NOT_FOUND };
 
   const replies = await DB.findMany<any>(
     `
@@ -174,7 +221,7 @@ const fetchReplies = async (req: Request, res: Response) => {
     [commentId],
   );
 
-  const formattedReplies = (replies || []).map((r: any): CommentAPI.ReplyItem => ({
+  const formattedReplies = (replies || []).map((r: any): API.Comment.ReplyItem => ({
     id: String(r.id),
     text: r.text,
     author: {
@@ -195,19 +242,17 @@ const fetchReplies = async (req: Request, res: Response) => {
     lovedByPageOwner: r.loved_by_page_owner,
   }));
 
-  const body: CommentAPI.FetchRepliesResponse = { replies: formattedReplies, commentId: String(commentId) };
+  const body: API.Comment.FetchRepliesResponse = { replies: formattedReplies, commentId: String(commentId) };
   res.json(body);
 };
 
 // Update a comment
-const updateComment = async (req: Request, res: Response) => {
+const updateComment = async (req: Request<API.Comment.UpdateCommentBody>, res: Response<API.Comment.UpdateCommentResponse>) => {
   const userId = req.user.id;
   const commentId = req.params.id;
-  const { text } = req.body;
+  const text = cleanCommentText(req.body?.text);
 
-  if (!text || text.trim().length === 0) {
-    throw { status: 400, message: "Comment text is required" };
-  }
+  if (!isPositiveIntString(commentId)) throw { status: 403, message: "Unauthorized" };
 
   const comment = await DB.find<IComment>(
     `SELECT user_id, in_reply_to FROM comments WHERE id = $1`,
@@ -220,7 +265,7 @@ const updateComment = async (req: Request, res: Response) => {
 
   await DB.update(
     `comments`,
-    { text: text.trim(), edited: true },
+    { text, edited: true },
     `id = $3`,
     [commentId],
   );
@@ -237,7 +282,7 @@ const updateComment = async (req: Request, res: Response) => {
     [commentId],
   );
 
-  const body: CommentAPI.UpdateCommentResponse = {
+  const body: API.Comment.UpdateCommentResponse = {
     commentId,
     newComment: updatedComment.text,
     inReplyTo: updatedComment.in_reply_to,
@@ -246,9 +291,11 @@ const updateComment = async (req: Request, res: Response) => {
 };
 
 // Delete a comment
-const deleteComment = async (req: Request, res: Response) => {
+const deleteComment = async (req: Request, res: Response<API.Comment.DeleteCommentResponse>) => {
   const userId = req.user.id;
   const commentId = req.params.id;
+
+  if (!isPositiveIntString(commentId)) throw { status: 403, message: "Unauthorized" };
 
   const comment = await DB.find<IComment>(
     `SELECT user_id, in_reply_to FROM comments WHERE id = $1`,
@@ -263,7 +310,7 @@ const deleteComment = async (req: Request, res: Response) => {
   await DB.delete(`comments`, `in_reply_to = $1`, [commentId]);
   await DB.delete(`comments`, `id = $1`, [commentId]);
 
-  const body: CommentAPI.DeleteCommentResponse = {
+  const body: API.Comment.DeleteCommentResponse = {
     commentId,
     parent: comment.in_reply_to ?? null,
   };
@@ -271,7 +318,7 @@ const deleteComment = async (req: Request, res: Response) => {
 };
 
 // Fetch comment history for the logged-in user
-const commentsHistory = async (req: Request, res: Response) => {
+const commentsHistory = async (req: Request, res: Response<API.Comment.CommentsHistoryResponse>) => {
   const userId = req.user.id;
 
   const rows = await DB.findMany<any>(
@@ -284,7 +331,7 @@ const commentsHistory = async (req: Request, res: Response) => {
       p.url,
       p.title,
       pt.type,
-      pu.username as page_author_username,
+      CASE WHEN p.anonymously AND pt.type = 'public' THEN '' ELSE pu.username END as page_author_username,
       cu.username as current_username,
       rc.user_id as replied_user_id,
       ru.name as replied_name,
@@ -330,7 +377,7 @@ const commentsHistory = async (req: Request, res: Response) => {
     };
   });
 
-  const body: CommentAPI.CommentsHistoryResponse = { comments };
+  const body: API.Comment.CommentsHistoryResponse = { comments };
   res.json(body);
 };
 

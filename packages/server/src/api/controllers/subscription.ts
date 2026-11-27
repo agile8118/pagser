@@ -3,10 +3,10 @@ import type {
   CpeakResponse as Response,
 } from "cpeak";
 import { DB } from "../../database/index.js";
-import { SubscriptionAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 
 // Toggle subscription to an author
-const toggle = async (req: Request, res: Response) => {
+const toggle = async (req: Request, res: Response<API.Subscription.ToggleResponse>) => {
   const subscriberId = req.user.id;
   const authorId = req.params.id;
 
@@ -37,7 +37,7 @@ const toggle = async (req: Request, res: Response) => {
     [authorId],
   );
 
-  const body: SubscriptionAPI.ToggleResponse = {
+  const body: API.Subscription.ToggleResponse = {
     subscribed: !existing,
     subNum: parseInt(subCount?.count || "0"),
   };
@@ -45,7 +45,7 @@ const toggle = async (req: Request, res: Response) => {
 };
 
 // Fetch user's subscriptions
-const fetchSubscriptions = async (req: Request, res: Response) => {
+const fetchSubscriptions = async (req: Request, res: Response<API.Subscription.FetchSubscriptionsResponse>) => {
   const subscriberId = req.user.id;
 
   const subs = await DB.findMany<any>(
@@ -65,7 +65,7 @@ const fetchSubscriptions = async (req: Request, res: Response) => {
     [subscriberId],
   );
 
-  const body: SubscriptionAPI.FetchSubscriptionsResponse = { subs };
+  const body: API.Subscription.FetchSubscriptionsResponse = { subs };
   res.json(body);
 };
 

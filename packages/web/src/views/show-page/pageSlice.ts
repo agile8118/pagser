@@ -1,4 +1,4 @@
-import { alert, request, util, loadingModal, PagesAPI, ReadLaterAPI, SubscriptionAPI } from "@pagser/common";
+import { alert, request, util, loadingModal, API } from "@pagser/common";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 import { AppThunk, RootState } from "./store";
@@ -142,7 +142,7 @@ export const {
 // Fetch the data needed for a public page
 export const fetchPublicPage = (): AppThunk => async (dispatch) => {
   try {
-    const response = await request.get<PagesAPI.FetchPublicPageResponse>(
+    const response = await request.get<API.Pages.FetchPublicPageResponse>(
       `/public-pages/${window.location.pathname.split("/")[2]}`,
       {
         auth: true,
@@ -190,7 +190,7 @@ export const fetchPublicPage = (): AppThunk => async (dispatch) => {
 // Fetch the data needed for a private page
 export const fetchPrivatePage = (): AppThunk => async (dispatch) => {
   try {
-    const response = await request.get<PagesAPI.FetchPrivatePageResponse>(
+    const response = await request.get<API.Pages.FetchPrivatePageResponse>(
       `/${window.location.pathname.split("/")[1]}/${
         window.location.pathname.split("/")[2]
       }`,
@@ -251,7 +251,7 @@ export const toggleReadLater =
     try {
       loadingModal("Loading...");
 
-      const response = await request.patch<ReadLaterAPI.ToggleResponse>(`/read-later/${id}`, null, {
+      const response = await request.patch<API.ReadLater.ToggleResponse>(`/read-later/${id}`, null, {
         auth: true,
         alert: false,
       });
@@ -277,7 +277,7 @@ export const deletePhoto = (): AppThunk => async (dispatch, getState) => {
   try {
     loadingModal("Removing the photo...");
 
-    await request.delete(`/pages/${id}/photo`, {
+    await request.delete<API.Pages.RemovePagePhotoResponse>(`/pages/${id}/photo`, {
       auth: true,
     });
 
@@ -297,7 +297,7 @@ export const fetchAttachFiles =
   async (dispatch, getState) => {
     const { id } = getState().page;
     try {
-      const response = await request.get<PagesAPI.GetAttachFilesResponse>(`/pages/${id}/attach-files`, {
+      const response = await request.get<API.Pages.GetAttachFilesResponse>(`/pages/${id}/attach-files`, {
         auth: true,
       });
 
@@ -312,7 +312,7 @@ export const fetchAttachFiles =
 // Send a request to server to either subscribe to or unsubscribe from the author
 export const subscribe = (): AppThunk => async (dispatch, getState) => {
   const authorId = getState().page.author.id;
-  const response = await request.post<SubscriptionAPI.ToggleResponse>(`/subscription/${authorId}`, null, {
+  const response = await request.post<API.Subscription.ToggleResponse>(`/subscription/${authorId}`, null, {
     auth: true,
   });
 

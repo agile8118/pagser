@@ -1,6 +1,6 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { AppThunk, RootState } from "./store";
-import { alert, request, util, loadingModal, CommentAPI, RatingAPI } from "@pagser/common";
+import { alert, request, util, loadingModal, API } from "@pagser/common";
 
 export type TStatus = "add-reply" | "edit" | "normal";
 
@@ -68,6 +68,7 @@ export const commentsSlice = createSlice({
     // adds a new comment
     setNewComment: (state, action: PayloadAction<IComment>) => {
       state.list = [action.payload, ...state.list];
+      state.totalCount += 1;
     },
     // adds a new reply
     setNewReply: (state, action: PayloadAction<IReply>) => {
@@ -225,10 +226,12 @@ export const commentsSlice = createSlice({
     },
     deleteAMainComment: (state, action: PayloadAction<string>) => {
       const index = state.list.findIndex((c) => c.id === action.payload);
+      if (index === -1) return; // slice(0, -1) would otherwise drop the last comment
       state.list = [
         ...state.list.slice(0, index),
         ...state.list.slice(index + 1),
       ];
+      state.totalCount = Math.max(0, state.totalCount - 1);
     },
     setTotalCount: (state, action: PayloadAction<number>) => {
       state.totalCount = action.payload;
@@ -244,7 +247,7 @@ export const fetchComments = (): AppThunk => async (dispatch, getState) => {
 
   dispatch(setLoading(true));
 
-  const response = await request.get<CommentAPI.FetchCommentsResponse>(
+  const response = await request.get<API.Comment.FetchCommentsResponse>(
     `/comments/${pageId}?portion=${portion}`,
     {
       auth: true,
@@ -273,7 +276,7 @@ export const addComment =
     loadingModal("Adding your comment...");
 
     try {
-      const response = await request.post<CommentAPI.AddCommentResponse>(
+      const response = await request.post<API.Comment.AddCommentResponse, API.Comment.AddCommentBody>(
         `/comment/${getState().page.id}`,
         { text: comment, inReplyTo, inReplyToCommentReply },
         {
@@ -313,7 +316,7 @@ export const addComment =
 export const fetchReplies =
   (id: string): AppThunk =>
   async (dispatch, getState) => {
-    const response = await request.get<CommentAPI.FetchRepliesResponse>(`/comment/${id}/replies`, {
+    const response = await request.get<API.Comment.FetchRepliesResponse>(`/comment/${id}/replies`, {
       auth: true,
     });
 
@@ -330,7 +333,7 @@ export const likeComment =
   (commentId: string, inReplyTo?: string): AppThunk =>
   async (dispatch, getState) => {
     try {
-      const response = await request.patch<RatingAPI.RateCommentResponse>(`/rate/comment/${commentId}`, null, {
+      const response = await request.patch<API.Rating.RateCommentResponse>(`/rate/comment/${commentId}`, null, {
         auth: true,
         alert: false,
       });
@@ -350,7 +353,7 @@ export const editComment =
   (commentId: string, newComment: string): AppThunk =>
   async (dispatch, getState) => {
     loadingModal("Updating your comment...");
-    const response = await request.put<CommentAPI.UpdateCommentResponse>(
+    const response = await request.put<API.Comment.UpdateCommentResponse, API.Comment.UpdateCommentBody>(
       `/comment/${commentId}`,
       { text: newComment },
       {
@@ -377,7 +380,7 @@ export const deleteComment =
   async (dispatch, getState) => {
     loadingModal("Deleting your comment...");
 
-    const response = await request.delete<CommentAPI.DeleteCommentResponse>(`/comment/${commentId}`, {
+    const response = await request.delete<API.Comment.DeleteCommentResponse>(`/comment/${commentId}`, {
       auth: true,
     });
 

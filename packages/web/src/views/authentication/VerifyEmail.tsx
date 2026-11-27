@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { ApiMessages } from "@pagser/common";
+import { ApiMessages, API } from "@pagser/common";
 import {
   Alert,
   Modal,
@@ -55,7 +55,7 @@ const VerifyEmail = (props: IProps) => {
   const resendCode = () => {
     setLoading(true);
     axios
-      .post(`/api/send-code`, {
+      .post<API.Auth.SendCodeResponse, any, API.Auth.SendCodeBody>(`/api/send-code`, {
         name: props.name,
         username: props.username,
         password: props.password,
@@ -81,7 +81,7 @@ const VerifyEmail = (props: IProps) => {
     const code = `${firstDigit}${secondDigit}${thirdDigit}${fourthDigit}${fifthDigit}`;
 
     axios
-      .post(`/api/register`, {
+      .post<API.Auth.RegisterResponse, any, API.Auth.RegisterBody>(`/api/register`, {
         name: props.name,
         username: props.username,
         password: props.password,
@@ -111,7 +111,7 @@ const VerifyEmail = (props: IProps) => {
   const onChangeEmailSubmit = () => {
     setLoadingChangeEmail(true);
     axios
-      .post(`/api/send-code`, {
+      .post<API.Auth.SendCodeResponse, any, API.Auth.SendCodeBody>(`/api/send-code`, {
         name: props.name,
         username: props.username,
         password: props.password,

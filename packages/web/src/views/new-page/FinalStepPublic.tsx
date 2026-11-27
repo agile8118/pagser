@@ -1,14 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Loading, Button, ConfirmModal, Input } from "@pagser/reusable";
-import {
-  util,
-  request,
-  loadingModal,
-  alert,
-  tagsInput,
-  validate,
-  PagesAPI,
-} from "@pagser/common";
+import { util, request, loadingModal, alert, tagsInput, validate, API } from "@pagser/common";
 import { useNavigate } from "react-router-dom";
 
 interface IProps {
@@ -60,7 +52,7 @@ const FinalStepPublic = (props: IProps) => {
 
   const updatePage = async (callback?: () => void) => {
     try {
-      const page = {
+      const page: API.Pages.UpdateDraftFinalStepPublicBody["page"] = {
         type: "public",
         comments_disabled: commentsDisabled,
         ratings_disabled: ratingsDisabled,
@@ -69,7 +61,7 @@ const FinalStepPublic = (props: IProps) => {
         tags: tags.split(","),
       };
 
-      await request.patch(
+      await request.patch<API.Pages.UpdateDraftPageResponse, API.Pages.UpdateDraftFinalStepPublicBody>(
         `/new-page/final-step/${util.getParameterByName(
           "id",
           window.location.href
@@ -139,7 +131,7 @@ const FinalStepPublic = (props: IProps) => {
     updatePage(async () => {
       const pageId = util.getParameterByName("id", window.location.href);
       try {
-        const response = await request.post<PagesAPI.PublishPageResponse>(`/new-page/${pageId}`, null, {
+        const response = await request.post<API.Pages.PublishPageResponse>(`/new-page/${pageId}`, null, {
           auth: true,
         });
 
@@ -147,9 +139,11 @@ const FinalStepPublic = (props: IProps) => {
           `/new-page/message?type=public&status=success&url=${response.url}`
         );
       } catch (error: any) {
-        if (error.message.error === "error with contents") {
+        // 400 = the page didn't pass validation; show the reason and a way back to fix it
+        if (error?.status === 400) {
+          const reason = encodeURIComponent(error.message?.message ?? "");
           navigate(
-            `/new-page/message?type=public&status=error-contents&id=${pageId}`
+            `/new-page/message?type=public&status=error-contents&id=${pageId}&reason=${reason}`
           );
         } else {
           navigate(`/new-page/message?type=public&status=error`);

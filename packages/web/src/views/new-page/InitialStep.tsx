@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { util, request, redirectToLogin, PagesAPI } from "@pagser/common";
+import { util, request, redirectToLogin, API } from "@pagser/common";
 import { Loading, Button } from "@pagser/reusable";
 import ProgressBar from "./ProgressBar";
 
@@ -20,7 +20,7 @@ const InitialStep = () => {
       try {
         if (pageId) {
           const response =
-            await request.get<PagesAPI.FetchDraftInitialStepResponse>(
+            await request.get<API.Pages.FetchDraftInitialStepResponse>(
               `/new-page/initial-step/${pageId}`,
               {
                 auth: true,
@@ -42,6 +42,7 @@ const InitialStep = () => {
   };
 
   const onNextButtonClicked = async () => {
+    if (!type) return; // the button is disabled until a type is chosen
     setNextButtonLoading(true);
     const pageId = util.getParameterByName("id", window.location.href);
 
@@ -49,14 +50,14 @@ const InitialStep = () => {
       // Page is already there, so just update it
       let response;
       if (pageId) {
-        response = await request.patch<PagesAPI.UpdateDraftPageResponse>(
+        response = await request.patch<API.Pages.UpdateDraftPageResponse, API.Pages.UpdateDraftInitialStepBody>(
           `/new-page/initial-step/${pageId}`,
           { page: { type } },
           { auth: true },
         );
       } else {
         // Create a new page
-        response = await request.post<PagesAPI.NewDraftPageResponse>(
+        response = await request.post<API.Pages.NewDraftPageResponse, API.Pages.NewDraftPageBody>(
           `/new-page`,
           { page: { type } },
           { auth: true },

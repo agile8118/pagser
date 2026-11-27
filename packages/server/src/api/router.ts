@@ -3,6 +3,7 @@ import type {
   CpeakRequest as Request,
   CpeakResponse as Response,
 } from "cpeak";
+import type { API } from "@pagser/common";
 
 // Controllers
 import Authentication from "./controllers/authentication.js";
@@ -27,7 +28,7 @@ import { requireAuth, logTheUserIn, optionalAuth } from "./services/guards.js";
 import { DB } from "../database/index.js";
 
 export default (app: Cpeak) => {
-  app.route("get", "/api/me", async (req: Request, res: Response) => {
+  app.route("get", "/api/me", async (req: Request, res: Response<API.Auth.MeResponse>) => {
     const token =
       (req.signedCookies?.token as string | false | undefined) ||
       (req.headers["authorization"] as string | undefined);
@@ -162,10 +163,18 @@ export default (app: Cpeak) => {
     "post",
     "/api/pages/:id/body-image",
     requireAuth,
+    authorization.pageOwnership,
     Uploader.uploadBodyImage,
   );
 
-  app.route("get", "/api/pages/:id/attach-files", Page.getAttachFiles);
+  // Lists storage keys and URLs, so only the owner may see it (viewers get the list with the page)
+  app.route(
+    "get",
+    "/api/pages/:id/attach-files",
+    requireAuth,
+    authorization.pageOwnership,
+    Page.getAttachFiles,
+  );
 
   app.route(
     "post",
@@ -175,7 +184,12 @@ export default (app: Cpeak) => {
     Uploader.uploadPageAttachFile,
   );
 
-  app.route("get", "/api/pages/:id/attach-files/:name", Page.getAttachFile);
+  app.route(
+    "get",
+    "/api/pages/:id/attach-files/:name",
+    optionalAuth,
+    Page.getAttachFile,
+  );
 
   app.route(
     "delete",
@@ -296,6 +310,12 @@ export default (app: Cpeak) => {
   // ================================================ //
 
   app.route("get", "/api/settings/email", requireAuth, Settings.fetchUserEmail);
+  app.route(
+    "post",
+    "/api/settings/email/send-code",
+    requireAuth,
+    Settings.sendEmailCode,
+  );
   app.route(
     "patch",
     "/api/settings/email",

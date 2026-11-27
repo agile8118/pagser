@@ -108,6 +108,6 @@ export function extractCodeFromLastSesEmail(): number | null {
   const last = calls[calls.length - 1];
   if (!last) return null;
   const html = last.args[0].input.Message?.Body?.Html?.Data ?? "";
-  const m = html.match(/<h1[^>]*>(\d{5})<\/h1>/);
+  const m = html.match(/<span[^>]*>\s*(\d{5})\s*<\/span/);
   return m ? Number(m[1]) : null;
 }

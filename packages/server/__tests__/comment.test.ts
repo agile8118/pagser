@@ -3,7 +3,7 @@ import request from "supertest";
 
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { CommentAPI } from "@pagser/common";
+import { API, ApiMessages } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import {
   makeComment,
@@ -28,7 +28,7 @@ describe("Comment", () => {
         .set("authorization", u.token)
         .send({ text: "  hello world  " });
       assert.equal(res.status, 201);
-      const body = res.body as CommentAPI.AddCommentResponse;
+      const body = res.body as API.Comment.AddCommentResponse;
       assert.equal(body.comment.text, "hello world"); // trimmed
       assert.equal(body.comment.author.username, u.username);
       assert.equal(body.comment.viewer, "owner");
@@ -61,7 +61,7 @@ describe("Comment", () => {
         .set("authorization", u.token)
         .send({ text: "a reply", inReplyTo: parent.id });
       assert.equal(res.status, 201);
-      const body = res.body as CommentAPI.AddCommentResponse;
+      const body = res.body as API.Comment.AddCommentResponse;
       assert.equal(String(body.comment.inReplyTo), String(parent.id));
       assert.equal(body.inReplyTo, String(parent.id));
     });
@@ -73,7 +73,7 @@ describe("Comment", () => {
         .set("authorization", u.token)
         .send({ text: "" });
       assert.equal(res.status, 400);
-      assert.equal(res.body.message, "Comment text is required");
+      assert.equal(res.body.message, ApiMessages.INVALID_COMMENT);
     });
 
     it("validation: 400 when text is whitespace only", async () => {
@@ -116,7 +116,7 @@ describe("Comment", () => {
 
       const res = await request(app).get(`/api/comments/${page.id}`);
       assert.equal(res.status, 200);
-      const body = res.body as CommentAPI.FetchCommentsResponse;
+      const body = res.body as API.Comment.FetchCommentsResponse;
       assert.equal(body.comments.length, 2);
       assert.equal(body.comments[0].text, "second");
       assert.equal(body.comments[1].text, "first");
@@ -143,7 +143,7 @@ describe("Comment", () => {
       });
 
       const res = await request(app).get(`/api/comments/${page.id}`);
-      const body = res.body as CommentAPI.FetchCommentsResponse;
+      const body = res.body as API.Comment.FetchCommentsResponse;
       assert.equal(body.comments.length, 1);
       assert.equal(body.comments[0].text, "top");
       assert.equal(body.comments[0].replies, 1); // reply count
@@ -167,7 +167,7 @@ describe("Comment", () => {
       const res = await request(app).get(
         `/api/comments/${page.id}?portion=2`,
       );
-      const body = res.body as CommentAPI.FetchCommentsResponse;
+      const body = res.body as API.Comment.FetchCommentsResponse;
       assert.equal(body.comments.length, 2);
       assert.equal(body.length, 12);
     });
@@ -185,7 +185,7 @@ describe("Comment", () => {
       const res = await request(app)
         .get(`/api/comments/${page.id}`)
         .set("authorization", u.token);
-      const body = res.body as CommentAPI.FetchCommentsResponse;
+      const body = res.body as API.Comment.FetchCommentsResponse;
       assert.equal(body.comments[0].viewer, "owner");
     });
 
@@ -203,7 +203,7 @@ describe("Comment", () => {
       });
 
       const res = await request(app).get(`/api/comments/${page.id}`);
-      const body = res.body as CommentAPI.FetchCommentsResponse;
+      const body = res.body as API.Comment.FetchCommentsResponse;
       assert.equal(body.comments[0].viewer, "spectator");
     });
 
@@ -223,7 +223,7 @@ describe("Comment", () => {
       await makeRating({ userId: liker.id, commentId: c.id, liked: true });
 
       const res = await request(app).get(`/api/comments/${page.id}`);
-      const body = res.body as CommentAPI.FetchCommentsResponse;
+      const body = res.body as API.Comment.FetchCommentsResponse;
       assert.equal(body.comments[0].likes, 1);
     });
   });
@@ -259,7 +259,7 @@ describe("Comment", () => {
         `/api/comment/${parent.id}/replies`,
       );
       assert.equal(res.status, 200);
-      const body = res.body as CommentAPI.FetchRepliesResponse;
+      const body = res.body as API.Comment.FetchRepliesResponse;
       assert.equal(body.replies.length, 2);
       assert.equal(body.replies[0].text, "first reply");
       assert.equal(body.replies[1].text, "second reply");
@@ -279,7 +279,7 @@ describe("Comment", () => {
       });
 
       const res = await request(app).get(`/api/comment/${c.id}/replies`);
-      const emptyBody = res.body as CommentAPI.FetchRepliesResponse;
+      const emptyBody = res.body as API.Comment.FetchRepliesResponse;
       assert.deepEqual(emptyBody.replies, []);
     });
   });
@@ -305,7 +305,7 @@ describe("Comment", () => {
         .set("authorization", u.token)
         .send({ text: "new text" });
       assert.equal(res.status, 200);
-      const body = res.body as CommentAPI.UpdateCommentResponse;
+      const body = res.body as API.Comment.UpdateCommentResponse;
       assert.equal(body.newComment, "new text");
 
       const row = await DB.find<{ text: string; edited: boolean }>(
@@ -397,7 +397,7 @@ describe("Comment", () => {
         .delete(`/api/comment/${parent.id}`)
         .set("authorization", u.token);
       assert.equal(res.status, 200);
-      const body = res.body as CommentAPI.DeleteCommentResponse;
+      const body = res.body as API.Comment.DeleteCommentResponse;
       assert.equal(String(body.commentId), String(parent.id));
 
       const remaining = await DB.findMany(
@@ -465,7 +465,7 @@ describe("Comment", () => {
         .get("/api/comments/history")
         .set("authorization", u.token);
       assert.equal(res.status, 200);
-      const body = res.body as CommentAPI.CommentsHistoryResponse;
+      const body = res.body as API.Comment.CommentsHistoryResponse;
       assert.equal(body.comments.length, 2);
       assert.equal(body.comments[0].text, "newer");
       assert.equal(body.comments[0].page.url, "c-hist");
@@ -496,7 +496,7 @@ describe("Comment", () => {
         .get("/api/comments/history")
         .set("authorization", u.token);
       // Reply is newest; reply.name should be "yourself"
-      const histBody = res.body as CommentAPI.CommentsHistoryResponse;
+      const histBody = res.body as API.Comment.CommentsHistoryResponse;
       const reply = histBody.comments.find(
         (c) => c.text === "self-reply",
       );
@@ -508,7 +508,7 @@ describe("Comment", () => {
       const res = await request(app)
         .get("/api/comments/history")
         .set("authorization", u.token);
-      const emptyBody = res.body as CommentAPI.CommentsHistoryResponse;
+      const emptyBody = res.body as API.Comment.CommentsHistoryResponse;
       assert.deepEqual(emptyBody.comments, []);
     });
 

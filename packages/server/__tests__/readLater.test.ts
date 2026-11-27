@@ -3,7 +3,7 @@ import request from "supertest";
 
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { ApiMessages, ReadLaterAPI } from "@pagser/common";
+import { ApiMessages, API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import {
   makePublishedPage,
@@ -27,7 +27,7 @@ describe("ReadLater", () => {
         .set("authorization", u.token)
         .send();
       assert.equal(res.status, 200);
-      const body = res.body as ReadLaterAPI.ToggleResponse;
+      const body = res.body as API.ReadLater.ToggleResponse;
       assert.equal(body.readLater, true);
 
       const row = await DB.find(
@@ -51,7 +51,7 @@ describe("ReadLater", () => {
         .patch(`/api/read-later/${page.id}`)
         .set("authorization", u.token)
         .send();
-      const body = res.body as ReadLaterAPI.ToggleResponse;
+      const body = res.body as API.ReadLater.ToggleResponse;
       assert.equal(body.readLater, false);
 
       const row = await DB.find(
@@ -157,7 +157,7 @@ describe("ReadLater", () => {
         .get("/api/read-later")
         .set("authorization", u.token);
       assert.equal(res.status, 200);
-      const body = res.body as ReadLaterAPI.FetchResponse;
+      const body = res.body as API.ReadLater.FetchResponse;
       assert.equal(body.pages.length, 1);
       assert.equal(body.pages[0].url, "rl-fetch");
       assert.equal(body.filterBy, "all");
@@ -183,7 +183,7 @@ describe("ReadLater", () => {
       const res = await request(app)
         .get("/api/read-later?filterBy=private")
         .set("authorization", u.token);
-      const filterBody = res.body as ReadLaterAPI.FetchResponse;
+      const filterBody = res.body as API.ReadLater.FetchResponse;
       assert.equal(filterBody.pages.length, 1);
       assert.equal(filterBody.pages[0].type, "private");
     });

@@ -1,6 +1,6 @@
 import React from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { loadingModal, alert, request, RatingAPI } from "@pagser/common";
+import { loadingModal, alert, request, API } from "@pagser/common";
 import {
   selectLoading,
   selectId,
@@ -19,7 +19,7 @@ const Ratings = () => {
     loadingModal("Loading...");
 
     try {
-      const response = await request.patch<RatingAPI.RatePageResponse>(
+      const response = await request.patch<API.Rating.RatePageResponse, API.Rating.RatePageBody>(
         `/rate/page/${pageId}`,
         { rate: action },
         { auth: true, alert: false }

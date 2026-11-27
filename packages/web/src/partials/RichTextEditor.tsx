@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from "react";
 import { Editor } from "@tinymce/tinymce-react";
-import { request, UploaderAPI } from "@pagser/common";
+import { request, API } from "@pagser/common";
 
 interface Props {
   content: string;
@@ -31,7 +31,7 @@ const RichTextEditor = ({
   const imagesUploadHandler = async (blobInfo: any): Promise<string> => {
     const file: File = blobInfo.blob();
     try {
-      const res = await request.post<UploaderAPI.UploadBodyImageResponse>(
+      const res = await request.post<API.Uploader.UploadBodyImageResponse, API.Uploader.FileBody>(
         `/pages/${pageId}/body-image`,
         file,
         { auth: true, contentType: file.type, alert: false },

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { validate, util } from "@pagser/common";
+import { validate, util, API } from "@pagser/common";
 import { Input, Button } from "@pagser/reusable";
 
 const ForgotPassword = () => {
@@ -22,6 +22,17 @@ const ForgotPassword = () => {
   useEffect(() => {
     checkAll();
   }, [password, confirmPassword]);
+
+  // This page is only reached from the link in the reset email; without its token there's
+  // nothing to reset, so explain instead of showing a form that can only fail.
+  useEffect(() => {
+    if (!util.getParameterByName("t") || !util.getParameterByName("i")) {
+      setMessage(
+        "This password reset link is invalid. Please use the exact link from the email, or request a new one from the login page.",
+      );
+      setStatus("error");
+    }
+  }, []);
 
   const checkAll = () => {
     if (
@@ -101,9 +112,9 @@ const ForgotPassword = () => {
   const onFormSubmit = () => {
     setLoading(true);
     axios
-      .patch(`/api/reset-password`, {
-        userId: util.getParameterByName("i"),
-        token: { code: util.getParameterByName("t") },
+      .patch<API.Auth.ResetPasswordResponse, any, API.Auth.ResetPasswordBody>(`/api/reset-password`, {
+        user_id: util.getParameterByName("i") ?? "",
+        token: util.getParameterByName("t") ?? "",
         password: password,
       })
       .then((response) => {

@@ -120,6 +120,14 @@ validate.page = (type: "public" | "private") => {
           return "Please choose at least 5 tags.";
         }
 
+        if (tags.length > 20) {
+          return "Please choose at most 20 tags.";
+        }
+
+        if (tags.some((tag) => typeof tag !== "string" || tag.trim().length === 0)) {
+          return "Tags cannot be empty.";
+        }
+
         // Total length of tags
         let totalLength = 0;
         tags.forEach((tag: string) => {
@@ -180,20 +188,19 @@ validate.page = (type: "public" | "private") => {
     return {
       // Validate the chosen url by user, only for private pages
       url: (url: string, usedUrls: string[]) => {
-        if (
-          url &&
-          url.length > 0 &&
-          url.length < 200 &&
-          usedUrls.indexOf(url) === -1
-        ) {
-          return null;
-        } else if (usedUrls.indexOf(url) !== -1) {
-          return `You have already used "${url}" url, choose something else.`;
-        } else if (url.length === 0) {
+        if (!url || url.length === 0) {
           return "Please choose a URL for your page.";
-        } else {
+        }
+        if (url.length >= 200) {
           return "URL should be less than 200 characters.";
         }
+        if (!/^[A-Za-z0-9_-]+$/.test(url)) {
+          return "URL can only contain letters, numbers, hyphens (-) and underscores (_).";
+        }
+        if (usedUrls.indexOf(url) !== -1) {
+          return `You have already used "${url}" url, choose something else.`;
+        }
+        return null;
       },
       // Validate the page title, only the length
       title: (title: string) => {

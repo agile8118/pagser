@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { alert, request } from "@pagser/common";
+import { alert, request, API } from "@pagser/common";
 import Modal from "./Modal";
 import Loading from "../Loading";
 import Input from "../forms/Input";
@@ -12,11 +12,7 @@ interface IProps {
   onClose: () => void;
 }
 
-interface ICollection {
-  selected: boolean;
-  id: string;
-  name: string;
-}
+type ICollection = API.Collection.FetchCreatedFAPResponse["collections"][number];
 
 const CollectionModal = (props: IProps) => {
   const [name, setName] = useState("");
@@ -35,12 +31,12 @@ const CollectionModal = (props: IProps) => {
   // Fetch all the collections user has created
   const fetchCollections = async () => {
     setStatus("loading");
-    const response = (await request.get(
+    const response = await request.get<API.Collection.FetchCreatedFAPResponse>(
       `/collections/created/${props.pageId}`,
       {
         auth: true,
       },
-    )) as any;
+    );
 
     setStatus("normal");
     setCollections(response.collections);
@@ -50,13 +46,13 @@ const CollectionModal = (props: IProps) => {
   const createCollection = async () => {
     setStatus("loading");
 
-    const response = (await request.post(
+    const response = await request.post<API.Collection.CreateResponse, API.Collection.CreateBody>(
       `/collection`,
       { name },
       {
         auth: true,
       },
-    )) as any;
+    );
 
     // Add the page in the newly created collection
     togglePageInCL(response.collection.id, name);
@@ -64,15 +60,15 @@ const CollectionModal = (props: IProps) => {
 
   // Send the request to server to either remove the page from selected collection
   // or add it to that collection
-  const togglePageInCL = async (clId: string, clName: string) => {
+  const togglePageInCL = async (clId: number, clName: string) => {
     setStatus("loading");
-    const response = (await request.post(
+    const response = await request.post<API.Collection.AddRemovePageResponse>(
       `/collection/add-remove/${clId}/${props.pageId}`,
       null,
       {
         auth: true,
       },
-    )) as any;
+    );
 
     // Show a right message to user based on server response
     if (response.selected)

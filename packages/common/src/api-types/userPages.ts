@@ -1,4 +1,4 @@
-export namespace UserPagesAPI {
+export namespace UserPages {
   export interface PageContents { title: string; briefDes: string; }
 
   export interface PublishedPageItem {

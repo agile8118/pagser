@@ -5,8 +5,8 @@ import type {
   CpeakResponse as Response,
 } from "cpeak";
 import { DB } from "../database/index.js";
-import { timeSince } from "../lib/util.js";
-import { PAGE_TYPE } from "../database/types.js";
+import { timeSince, escapeHtml, safeHttpUrl } from "../lib/util.js";
+import { PAGE_TYPE, PAGE_STATUS } from "../database/types.js";
 import { USER_PLACEHOLDER_IMAGE } from "@pagser/common";
 
 const renderDir = new URL("../../public/render", import.meta.url).pathname;
@@ -89,7 +89,7 @@ export default (app: Cpeak) => {
       const user = await DB.find<any>(
         `SELECT name, username, headline, biography, photo_url,
                 links_website, links_facebook, links_youtube, links_twitter, links_linkedin
-         FROM users WHERE username = $1`,
+         FROM users WHERE LOWER(username) = LOWER($1)`,
         [req.params.username],
       );
       if (!user)
@@ -98,26 +98,25 @@ export default (app: Cpeak) => {
           metaDescription: "",
         });
 
+      // Every value is escaped: linksHtml is injected into the template as raw HTML.
+      // The website must be an http(s) URL (no javascript: links); handles are path-encoded.
+      const linkHtml = (href: string, icon: string) =>
+        `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer nofollow" class="btn-i btn-i-blue"><i class="fa fa-${icon}" aria-hidden="true"></i></a>`;
+      const handle = (value: string) => value.split("/").map(encodeURIComponent).join("/");
+      const website = safeHttpUrl(user.links_website);
+
       const linksHtml = [
-        user.links_website
-          ? `<a href="${user.links_website}" target="_blank" class="btn-i btn-i-blue"><i class="fa fa-globe" aria-hidden="true"></i></a>`
-          : "",
-        user.links_linkedin
-          ? `<a href="https://linkedin.com/${user.links_linkedin}" target="_blank" class="btn-i btn-i-blue"><i class="fa fa-linkedin" aria-hidden="true"></i></a>`
-          : "",
-        user.links_twitter
-          ? `<a href="https://twitter.com/${user.links_twitter}" target="_blank" class="btn-i btn-i-blue"><i class="fa fa-twitter" aria-hidden="true"></i></a>`
-          : "",
-        user.links_youtube
-          ? `<a href="https://youtube.com/${user.links_youtube}" target="_blank" class="btn-i btn-i-blue"><i class="fa fa-youtube" aria-hidden="true"></i></a>`
-          : "",
-        user.links_facebook
-          ? `<a href="https://facebook.com/${user.links_facebook}" target="_blank" class="btn-i btn-i-blue"><i class="fa fa-facebook" aria-hidden="true"></i></a>`
-          : "",
+        website ? linkHtml(website, "globe") : "",
+        user.links_linkedin ? linkHtml(`https://linkedin.com/${handle(user.links_linkedin)}`, "linkedin") : "",
+        user.links_twitter ? linkHtml(`https://twitter.com/${handle(user.links_twitter)}`, "twitter") : "",
+        user.links_youtube ? linkHtml(`https://youtube.com/${handle(user.links_youtube)}`, "youtube") : "",
+        user.links_facebook ? linkHtml(`https://facebook.com/${handle(user.links_facebook)}`, "facebook") : "",
       ].join("");
 
       return res.render(getPath("public-profile.html"), {
-        pageTitle: `${user.name} - ${user.headline} | Pagser`,
+        pageTitle: user.headline
+          ? `${user.name} - ${user.headline} | Pagser`
+          : `${user.name} | Pagser`,
         metaDescription: user.biography || "",
         name: user.name || "",
         headline: user.headline || "",
@@ -213,8 +212,8 @@ export default (app: Cpeak) => {
                 pages.links_disabled, pages.created_at
          FROM pages
          JOIN page_types ON pages.type_id = page_types.id
-         WHERE pages.url = $1 AND pages.type_id = $2`,
-          [url, PAGE_TYPE.publicId],
+         WHERE pages.url = $1 AND pages.type_id = $2 AND pages.status_id = $3`,
+          [url, PAGE_TYPE.publicId, PAGE_STATUS.publishedId],
         );
 
         if (!page)
@@ -229,7 +228,8 @@ export default (app: Cpeak) => {
         );
 
         const tagsHtml = tags
-          .map((t) => `<a href="#"><span>${t.name}</span></a>`)
+          // tagsHtml is injected as raw HTML, so tag names must be escaped
+          .map((t) => `<a href="#"><span>${escapeHtml(t.name)}</span></a>`)
           .join("");
 
         const authorSection = page.anonymously

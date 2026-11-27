@@ -5,10 +5,10 @@ import type {
 import { DB } from "../../database/index.js";
 import { PAGE_TYPE } from "../../database/types.js";
 import { timeSince } from "../../lib/util.js";
-import { HistoryAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 
 // Fetch user's reading history
-const fetch = async (req: Request, res: Response) => {
+const fetch = async (req: Request, res: Response<API.History.FetchHistoryResponse>) => {
   const userId = req.user.id;
   const filterBy = (req.query.filterBy || "all") as string;
 
@@ -24,7 +24,7 @@ const fetch = async (req: Request, res: Response) => {
         'title', pages.title,
         'briefDes', pages.brief_description
       ) as contents,
-      users.username,
+      CASE WHEN pages.anonymously AND page_types.type = 'public' THEN '' ELSE users.username END AS username,
       history.updated_at as date_visited
     FROM history
     JOIN pages ON history.page_id = pages.id
@@ -59,14 +59,14 @@ const fetch = async (req: Request, res: Response) => {
     dateVisited: timeSince(page.date_visited),
   }));
 
-  const body: HistoryAPI.FetchHistoryResponse = { results: formattedPages, filterBy };
+  const body: API.History.FetchHistoryResponse = { results: formattedPages, filterBy };
   res.json(body);
 };
 
 // Remove pages from user's reading history
-const remove = async (req: Request, res: Response) => {
+const remove = async (req: Request<API.History.RemoveHistoryBody>, res: Response<API.History.RemoveHistoryResponse>) => {
   const userId = req.user.id;
-  const { ids } = req.body;
+  const { ids } = req.body!;
 
   if (!ids || !Array.isArray(ids) || ids.length === 0) {
     throw { status: 400, message: "Invalid ids array" };
@@ -80,7 +80,7 @@ const remove = async (req: Request, res: Response) => {
 
   await DB.query(query, [...ids, userId]);
 
-  const body: HistoryAPI.RemoveHistoryResponse = { message: "success" };
+  const body: API.History.RemoveHistoryResponse = { message: "success" };
   res.json(body);
 };
 

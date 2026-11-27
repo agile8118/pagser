@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { alert, request } from "@pagser/common";
+import { alert, request, API } from "@pagser/common";
 import Modal from "./Modal";
 import Loading from "../Loading";
 import InputFile from "../forms/InputFile";
@@ -61,10 +61,16 @@ const UploadPhoto = (props: IProps) => {
     const qs = `${separator}x=${Math.round(cropData.x)}&y=${Math.round(cropData.y)}&width=${Math.round(cropData.width)}&height=${Math.round(cropData.height)}`;
 
     try {
-      const response = (await request.put(props.url + qs, file, {
+      // Every photo endpoint (page, collection, profile) replies with { message, image }
+      const response = await request.put<
+        | API.Uploader.UploadPagePhotoResponse
+        | API.Collection.UploadPhotoResponse
+        | API.Profile.UploadProfilePhotoResponse,
+        API.Uploader.FileBody
+      >(props.url + qs, file, {
         auth: true,
         contentType: "application/octet-stream",
-      })) as any;
+      });
       // @ts-ignore
       document.querySelector("#reset-btn").click();
       props.onClose();

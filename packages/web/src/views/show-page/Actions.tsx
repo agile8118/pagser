@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Modal, Input, Button, AddToCollection } from "@pagser/reusable";
-import { request, alert } from "@pagser/common";
+import { request, alert, API } from "@pagser/common";
 
 import {
   selectContents,
@@ -54,11 +54,11 @@ const Actions = (props: IProps) => {
   }, [titleTyped]);
 
   const sendViewRequest = async (pageId: string) => {
-    await request.post(`/views/${pageId}`, null, { auth: true });
+    await request.post<API.Analytics.TrackViewResponse>(`/views/${pageId}`, null, { auth: true });
   };
 
   const onDeletePageSubmit = async () => {
-    await request.delete(`/pages/${pageId}`, { auth: true });
+    await request.delete<API.Pages.DeletePageResponse>(`/pages/${pageId}`, { auth: true });
     location.reload();
   };
 
@@ -172,18 +172,21 @@ const Actions = (props: IProps) => {
       />
 
       <div className="page__header__actions">
-        <button
-          className="btn-i btn-i-blue btn-i-big"
-          onClick={() => {
-            if (status === "spectator") {
-              alert("Please log in to add pages to collections.");
-            } else {
-              setAddToCollectionModal(true);
-            }
-          }}
-        >
-          <i className="fa fa-th-large" aria-hidden="true" />
-        </button>
+        {/* Someone else's private page can't go in a collection (its URL is meant to stay private) */}
+        {(props.type === "public" || status === "owner") && (
+          <button
+            className="btn-i btn-i-blue btn-i-big"
+            onClick={() => {
+              if (status === "spectator") {
+                alert("Please log in to add pages to collections.");
+              } else {
+                setAddToCollectionModal(true);
+              }
+            }}
+          >
+            <i className="fa fa-th-large" aria-hidden="true" />
+          </button>
+        )}
 
         {renderContent()}
       </div>

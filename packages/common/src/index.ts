@@ -16,4 +16,4 @@ export {
   RESET_LINK_EXPIRY_HOURS,
 } from "./constants";
 export { ApiMessages } from "./messages";
-export * from "./api-types/index";
+export * from "./api-types";

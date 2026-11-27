@@ -5,9 +5,12 @@ import redirectToLogin from "./redirectToLogin";
 
 const domain = "/api";
 
+// Stops TypeScript from inferring B from the argument (TS 4.7 has no built-in NoInfer).
+// Without it, B would silently become whatever object was passed and nothing would be checked.
+type NoInfer<T> = [T][T extends any ? 0 : never];
+
 interface optionsLayout {
   auth?: boolean;
-  data?: any;
   contentType?: string;
   alert?: boolean;
 }
@@ -33,7 +36,10 @@ class Request {
     }
   }
 
-  post<T = unknown>(url: string, params: any, options?: optionsLayout): Promise<T> {
+  // T is the response and B is the request body, in the same order as axios.post<T, R, B>.
+  // B defaults to null (no body), so sending a body without naming its API type
+  // (e.g. API.Collection.CreateBody) is a compile error.
+  post<T = unknown, B = null>(url: string, params: NoInfer<B>, options?: optionsLayout): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const config: any = {};
 
@@ -85,7 +91,7 @@ class Request {
     });
   }
 
-  put<T = unknown>(url: string, params: any, options?: optionsLayout): Promise<T> {
+  put<T = unknown, B = null>(url: string, params: NoInfer<B>, options?: optionsLayout): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const config: any = {};
 
@@ -114,7 +120,7 @@ class Request {
     });
   }
 
-  patch<T = unknown>(url: string, params: any, options?: optionsLayout): Promise<T> {
+  patch<T = unknown, B = null>(url: string, params: NoInfer<B>, options?: optionsLayout): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const config: any = {};
 
@@ -143,7 +149,10 @@ class Request {
     });
   }
 
-  delete<T = unknown>(url: string, options?: optionsLayout): Promise<T> {
+  delete<T = unknown, B = null>(
+    url: string,
+    options?: optionsLayout & { data?: NoInfer<B> },
+  ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const config: any = {};
 

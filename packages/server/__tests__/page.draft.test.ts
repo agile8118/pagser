@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import request from "supertest";
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { PagesAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 import { PAGE_STATUS, PAGE_TYPE } from "../src/database/types.js";
 import { createUser } from "./helpers/auth.js";
 import { makeDraftPage } from "./helpers/factories/index.js";
@@ -17,7 +17,7 @@ describe("Page draft", () => {
         .send({ page: { type: "public" } });
 
       assert.equal(res.status, 201);
-      const body = res.body as PagesAPI.NewDraftPageResponse;
+      const body = res.body as API.Pages.NewDraftPageResponse;
       assert.equal(body.message, "created");
       assert.ok(body.id);
 
@@ -48,7 +48,7 @@ describe("Page draft", () => {
         .set("authorization", u.token);
 
       assert.equal(res.status, 200);
-      const body = res.body as PagesAPI.FetchDraftPageContentsResponse;
+      const body = res.body as API.Pages.FetchDraftPageContentsResponse;
       assert.equal(body.page.title, "Draft title");
       assert.equal(body.page.brief_description, "Brief des");
     });
@@ -75,7 +75,7 @@ describe("Page draft", () => {
         });
 
       assert.equal(res.status, 200);
-      const body = res.body as PagesAPI.UpdateDraftPageResponse;
+      const body = res.body as API.Pages.UpdateDraftPageResponse;
       assert.equal(body.message, "updated");
 
       const row = await DB.find<{ title: string; brief_description: string }>(

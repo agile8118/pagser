@@ -3,7 +3,7 @@ import request from "supertest";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { ApiMessages, CollectionAPI } from "@pagser/common";
+import { ApiMessages, API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import {
   makeCollection,
@@ -24,7 +24,7 @@ describe("Collection", () => {
         .send({ name: "My Collection", description: "Some desc" });
 
       assert.equal(res.status, 201);
-      const body = res.body as CollectionAPI.CreateResponse;
+      const body = res.body as API.Collection.CreateResponse;
       assert.equal(body.collection.name, "My Collection");
 
       const row = await DB.find<{ user_id: number; name: string }>(
@@ -46,7 +46,7 @@ describe("Collection", () => {
         .set("authorization", u.token);
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.FetchOneResponse;
+      const body = res.body as API.Collection.FetchOneResponse;
       assert.equal(body.collection.name, "Mine");
       assert.equal(body.viewer, "owner");
       assert.equal(body.btn, "share");
@@ -69,7 +69,7 @@ describe("Collection", () => {
         .send();
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.AddRemovePageResponse;
+      const body = res.body as API.Collection.AddRemovePageResponse;
       assert.equal(body.selected, true);
 
       const row = await DB.find(
@@ -92,7 +92,7 @@ describe("Collection", () => {
         .send();
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.ToggleLibraryResponse;
+      const body = res.body as API.Collection.ToggleLibraryResponse;
       assert.equal(body.status, "added");
 
       const row = await DB.find(
@@ -114,7 +114,7 @@ describe("Collection", () => {
         .send();
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.SharingResponse;
+      const body = res.body as API.Collection.SharingResponse;
       assert.equal(body.sharing, true);
 
       const row = await DB.find<{ shared: boolean }>(
@@ -209,7 +209,7 @@ describe("Collection", () => {
         .set("authorization", u.token);
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.FetchCreatedResponse;
+      const body = res.body as API.Collection.FetchCreatedResponse;
       assert.equal(body.createdCollections.length, 2);
     });
   });
@@ -231,7 +231,7 @@ describe("Collection", () => {
         .set("authorization", u.token);
 
       assert.equal(res.status, 200);
-      const fapBody = res.body as CollectionAPI.FetchCreatedFAPResponse;
+      const fapBody = res.body as API.Collection.FetchCreatedFAPResponse;
       const byName = Object.fromEntries(
         fapBody.collections.map((c) => [c.name, c.selected]),
       );
@@ -257,7 +257,7 @@ describe("Collection", () => {
         .set("authorization", me.token);
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.FetchCreatedAndSavedResponse;
+      const body = res.body as API.Collection.FetchCreatedAndSavedResponse;
       assert.equal(body.createdCollections.length, 1);
       assert.equal(String(body.createdCollections[0].id), String(mine.id));
       assert.equal(body.savedCollections.length, 1);
@@ -281,7 +281,7 @@ describe("Collection", () => {
         .set("authorization", me.token);
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.FetchSavedResponse;
+      const body = res.body as API.Collection.FetchSavedResponse;
       assert.equal(body.savedCollections.length, 1);
       assert.equal(body.savedCollections[0].user.username, owner.username);
     });
@@ -306,7 +306,7 @@ describe("Collection", () => {
       );
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.FetchSharedResponse;
+      const body = res.body as API.Collection.FetchSharedResponse;
       assert.equal(body.collections.length, 1);
       assert.equal(body.collections[0].name, "Public coll");
     });
@@ -324,7 +324,7 @@ describe("Collection", () => {
         .send(tinyJpeg());
 
       assert.equal(res.status, 200);
-      const body = res.body as CollectionAPI.UploadPhotoResponse;
+      const body = res.body as API.Collection.UploadPhotoResponse;
       assert.equal(body.message, ApiMessages.IMAGE_UPLOADED);
 
       const puts = s3Mock.commandCalls(PutObjectCommand);

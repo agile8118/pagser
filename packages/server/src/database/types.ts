@@ -31,8 +31,8 @@ export interface IUser {
   photo_key?: string;
   photo_url?: string;
   verified?: boolean;
-  token_code?: string;
-  token_date?: Date;
+  token_code?: string | null;
+  token_date?: Date | null;
   created_at: Date;
 }
 
@@ -139,7 +139,7 @@ export interface ISubscription {
 export interface ICollection {
   id: number;
   name: string;
-  description?: string;
+  description?: string | null;
   user_id: number;
   photo_key?: string;
   photo_url?: string;

@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from "react";
-import { util, request, loadingModal, alert, tagsInput, validate, redirectToLogin, PagesAPI } from "@pagser/common";
+import { util, request, loadingModal, alert, tagsInput, validate, redirectToLogin, API } from "@pagser/common";
 import { Loading, Button, Input, Textarea } from "@pagser/reusable";
 import RichTextEditor from "../../partials/RichTextEditor";
 
 type TPageType = "public" | "private";
 
 const EditPage = () => {
-  const [page, setPage] = useState<PagesAPI.EditPageData | null>(null);
+  const [page, setPage] = useState<API.Pages.EditPageData | null>(null);
   const [usedUrls, setUsedUrls] = useState<string[]>([]);
   const [loadError, setLoadError] = useState(false);
 
@@ -53,7 +53,7 @@ const EditPage = () => {
           apiUrl = `/${username}/${urlSlug}/edit`;
         }
 
-        const response = await request.get<PagesAPI.FetchEditPageResponse>(apiUrl, { auth: true, alert: false });
+        const response = await request.get<API.Pages.FetchEditPageResponse>(apiUrl, { auth: true, alert: false });
         const p = response.page;
 
         setPage(p);
@@ -203,11 +203,10 @@ const EditPage = () => {
     loadingModal("Saving...");
 
     try {
-      const response = await request.put<PagesAPI.UpdatePageResponse>(
+      const response = await request.put<API.Pages.UpdatePageResponse, API.Pages.UpdatePageBody>(
         `/pages/${page.id}`,
         {
           page: {
-            type: page.type,
             title,
             briefDes,
             targets,

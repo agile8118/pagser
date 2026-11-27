@@ -4,36 +4,50 @@ import type {
 } from "cpeak";
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { DB } from "../../database/index.js";
-import { ICollection } from "../../database/types.js";
-import { CollectionAPI } from "@pagser/common";
+import { ICollection, PAGE_STATUS, PAGE_TYPE } from "../../database/types.js";
+import { API, ApiMessages } from "@pagser/common";
+import { isPositiveIntString } from "../../lib/util.js";
+
+// Validates collection name/description from a request body
+const cleanCollectionInfo = (name: unknown, description: unknown) => {
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  if (trimmed.length === 0 || trimmed.length > 200) {
+    throw { status: 400, message: ApiMessages.INVALID_COLLECTION_NAME };
+  }
+  if (description !== undefined && description !== null && typeof description !== "string") {
+    throw { status: 400, message: "Collection description must be text." };
+  }
+  if (typeof description === "string" && description.length > 2000) {
+    throw { status: 400, message: "Collection description must be 2000 characters or less." };
+  }
+  return { name: trimmed, description: (description as string) || null };
+};
 import {
   storageClient as s3Client,
   storageBucket,
 } from "../services/storage.js";
 
 // Create a new collection
-const create = async (req: Request, res: Response) => {
+const create = async (req: Request<API.Collection.CreateBody>, res: Response<API.Collection.CreateResponse>) => {
   const userId = req.user.id;
-  const { name, description } = req.body;
-
-  if (!name || name.trim().length === 0) {
-    throw { status: 400, message: "Collection name is required" };
-  }
+  const info = cleanCollectionInfo(req.body?.name, req.body?.description);
 
   const collection = await DB.insert<ICollection>(`collections`, {
-    name: name.trim(),
-    description: description || null,
+    name: info.name,
+    description: info.description,
     user_id: parseInt(userId),
   });
 
-  const body: CollectionAPI.CreateResponse = { message: "Collection created successfully", collection };
+  const body: API.Collection.CreateResponse = { message: "Collection created successfully", collection };
   res.status(201).json(body);
 };
 
 // Fetch one collection
-const fetchOne = async (req: Request, res: Response) => {
+const fetchOne = async (req: Request, res: Response<API.Collection.FetchOneResponse>) => {
   const collectionId = req.params.id;
   const userId = req.user?.id;
+
+  if (!isPositiveIntString(collectionId)) throw { status: 404, message: "Collection not found" };
 
   const collection = await DB.find<any>(
     `
@@ -62,7 +76,7 @@ const fetchOne = async (req: Request, res: Response) => {
       p.brief_description,
       p.cropped_photo_url as photo_url,
       pt.type,
-      u.username,
+      CASE WHEN p.anonymously AND pt.type = 'public' THEN '' ELSE u.username END AS username,
       cp.order_index,
       json_build_object(
         'title', p.title,
@@ -73,9 +87,11 @@ const fetchOne = async (req: Request, res: Response) => {
     JOIN page_types pt ON p.type_id = pt.id
     JOIN users u ON p.user_id = u.id
     WHERE cp.collection_id = $1
+      AND p.status_id = $2
+      AND (p.type_id = $3 OR p.user_id = $4)
     ORDER BY cp.order_index ASC
     `,
-    [collectionId],
+    [collectionId, PAGE_STATUS.publishedId, PAGE_TYPE.publicId, collection.user_id],
   );
 
   const formattedPages = pages.map((p: any) => ({
@@ -111,7 +127,7 @@ const fetchOne = async (req: Request, res: Response) => {
     btn = saved ? "remove" : "save";
   }
 
-  const body: CollectionAPI.FetchOneResponse = {
+  const body: API.Collection.FetchOneResponse = {
     collection: {
       id: String(collection.id),
       name: collection.name,
@@ -130,10 +146,14 @@ const fetchOne = async (req: Request, res: Response) => {
 };
 
 // Add or remove page from collection
-const addRemovePage = async (req: Request, res: Response) => {
+const addRemovePage = async (req: Request, res: Response<API.Collection.AddRemovePageResponse>) => {
   const userId = req.user.id;
   const collectionId = req.params.id;
   const pageId = req.params.pageId;
+
+  if (!isPositiveIntString(collectionId) || !isPositiveIntString(pageId)) {
+    throw { status: 400, message: ApiMessages.INVALID_ID };
+  }
 
   const collection = await DB.find<ICollection>(
     `SELECT user_id FROM collections WHERE id = $1`,
@@ -155,9 +175,21 @@ const addRemovePage = async (req: Request, res: Response) => {
       `collection_id = $1 AND page_id = $2`,
       [collectionId, pageId],
     );
-    const off: CollectionAPI.AddRemovePageResponse = { message: "success", selected: false, clName: "fa-bookmark" };
+    const off: API.Collection.AddRemovePageResponse = { message: "success", selected: false, clName: "fa-bookmark" };
     res.json(off);
   } else {
+    // Only published pages can be added: any public page, or your own private pages.
+    // (Adding by id must not become a way to read other people's drafts or private URLs.)
+    const page = await DB.find<{ user_id: number; status_id: number; type_id: number }>(
+      `SELECT user_id, status_id, type_id FROM pages WHERE id = $1`,
+      [pageId],
+    );
+    const addable =
+      !!page &&
+      page.status_id === PAGE_STATUS.publishedId &&
+      (page.type_id === PAGE_TYPE.publicId || String(page.user_id) === String(userId));
+    if (!addable) throw { status: 403, message: ApiMessages.PAGE_NOT_ADDABLE };
+
     const maxOrder = await DB.find<{ max_index: number | null }>(
       `SELECT MAX(order_index) as max_index FROM collection_pages WHERE collection_id = $1`,
       [collectionId],
@@ -171,15 +203,17 @@ const addRemovePage = async (req: Request, res: Response) => {
       order_index: nextOrder,
     });
 
-    const on: CollectionAPI.AddRemovePageResponse = { message: "success", selected: true, clName: "fa-bookmark-fill" };
+    const on: API.Collection.AddRemovePageResponse = { message: "success", selected: true, clName: "fa-bookmark-fill" };
     res.json(on);
   }
 };
 
 // Toggle collection in user's saved collections
-const toggleLibrary = async (req: Request, res: Response) => {
+const toggleLibrary = async (req: Request, res: Response<API.Collection.ToggleLibraryResponse>) => {
   const userId = req.user.id;
   const collectionId = req.params.id;
+
+  if (!isPositiveIntString(collectionId)) throw { status: 404, message: "Collection not found" };
 
   const existing = await DB.find<any>(
     `SELECT id FROM user_saved_collections WHERE user_id = $1 AND collection_id = $2`,
@@ -192,20 +226,28 @@ const toggleLibrary = async (req: Request, res: Response) => {
       `user_id = $1 AND collection_id = $2`,
       [userId, collectionId],
     );
-    const removed: CollectionAPI.ToggleLibraryResponse = { message: "success", status: "removed" };
+    const removed: API.Collection.ToggleLibraryResponse = { message: "success", status: "removed" };
     res.json(removed);
   } else {
+    const target = await DB.find<{ user_id: number; shared: boolean }>(
+      `SELECT user_id, shared FROM collections WHERE id = $1`,
+      [collectionId],
+    );
+    if (!target || !target.shared || String(target.user_id) === String(userId)) {
+      throw { status: 404, message: "Collection not found" };
+    }
+
     await DB.insert(`user_saved_collections`, {
       user_id: parseInt(userId),
       collection_id: parseInt(collectionId),
     });
-    const added: CollectionAPI.ToggleLibraryResponse = { message: "success", status: "added" };
+    const added: API.Collection.ToggleLibraryResponse = { message: "success", status: "added" };
     res.json(added);
   }
 };
 
 // Toggle collection sharing (public/private)
-const sharing = async (req: Request, res: Response) => {
+const sharing = async (req: Request, res: Response<API.Collection.SharingResponse>) => {
   const userId = req.user.id;
   const collectionId = req.params.id;
 
@@ -224,15 +266,17 @@ const sharing = async (req: Request, res: Response) => {
     collectionId,
   ]);
 
-  const body: CollectionAPI.SharingResponse = { message: "success", sharing: newShared };
+  const body: API.Collection.SharingResponse = { message: "success", sharing: newShared };
   res.json(body);
 };
 
 // Update collection info
-const updateInfo = async (req: Request, res: Response) => {
+const updateInfo = async (req: Request<API.Collection.UpdateInfoBody>, res: Response<API.Collection.UpdateInfoResponse>) => {
   const userId = req.user.id;
   const collectionId = req.params.id;
-  const { name, description } = req.body;
+  const { name, description } = cleanCollectionInfo(req.body?.name, req.body?.description);
+
+  if (!isPositiveIntString(collectionId)) throw { status: 403, message: "Unauthorized" };
 
   const collection = await DB.find<ICollection>(
     `SELECT user_id FROM collections WHERE id = $1`,
@@ -247,15 +291,15 @@ const updateInfo = async (req: Request, res: Response) => {
     collectionId,
   ]);
 
-  const body: CollectionAPI.UpdateInfoResponse = { message: "updated" };
+  const body: API.Collection.UpdateInfoResponse = { message: "updated" };
   res.json(body);
 };
 
 // Remove pages from collection
-const removePages = async (req: Request, res: Response) => {
+const removePages = async (req: Request<API.Collection.RemovePagesBody>, res: Response<API.Collection.RemovePagesResponse>) => {
   const userId = req.user.id;
   const collectionId = req.params.id;
-  const { pageIds } = req.body;
+  const { pageIds } = req.body!;
 
   if (!pageIds || !Array.isArray(pageIds) || pageIds.length === 0) {
     throw { status: 400, message: "Invalid pageIds" };
@@ -278,12 +322,12 @@ const removePages = async (req: Request, res: Response) => {
 
   await DB.query(query, [...pageIds, collectionId]);
 
-  const body: CollectionAPI.RemovePagesResponse = { message: "success" };
+  const body: API.Collection.RemovePagesResponse = { message: "success" };
   res.json(body);
 };
 
 // Delete collection
-const deleteCollection = async (req: Request, res: Response) => {
+const deleteCollection = async (req: Request, res: Response<API.Collection.DeleteCollectionResponse>) => {
   const userId = req.user.id;
   const collectionId = req.params.id;
 
@@ -309,12 +353,12 @@ const deleteCollection = async (req: Request, res: Response) => {
       .catch(() => {});
   }
 
-  const body: CollectionAPI.DeleteCollectionResponse = { message: "success" };
+  const body: API.Collection.DeleteCollectionResponse = { message: "success" };
   res.json(body);
 };
 
 // Fetch created collections
-const fetchCreated = async (req: Request, res: Response) => {
+const fetchCreated = async (req: Request, res: Response<API.Collection.FetchCreatedResponse>) => {
   const userId = req.user.id;
   const sortBy = (req.query.sortBy || "date-created") as string;
 
@@ -335,12 +379,12 @@ const fetchCreated = async (req: Request, res: Response) => {
 
   const collections = await DB.findMany<any>(query, [userId]);
 
-  const body: CollectionAPI.FetchCreatedResponse = { createdCollections: collections, sortBy };
+  const body: API.Collection.FetchCreatedResponse = { createdCollections: collections, sortBy };
   res.json(body);
 };
 
 // Fetch created and saved collections
-const fetchCreatedAndSaved = async (req: Request, res: Response) => {
+const fetchCreatedAndSaved = async (req: Request, res: Response<API.Collection.FetchCreatedAndSavedResponse>) => {
   const userId = req.user.id;
 
   const createdCollections = await DB.findMany<any>(
@@ -377,7 +421,7 @@ const fetchCreatedAndSaved = async (req: Request, res: Response) => {
     [userId],
   );
 
-  const body: CollectionAPI.FetchCreatedAndSavedResponse = {
+  const body: API.Collection.FetchCreatedAndSavedResponse = {
     createdCollections,
     savedCollections: savedCollections.map((col: any) => ({
       id: col.id,
@@ -392,7 +436,7 @@ const fetchCreatedAndSaved = async (req: Request, res: Response) => {
 };
 
 // Fetch saved (shared) collections
-const fetchSaved = async (req: Request, res: Response) => {
+const fetchSaved = async (req: Request, res: Response<API.Collection.FetchSavedResponse>) => {
   const userId = req.user.id;
 
   const collections = await DB.findMany<any>(
@@ -416,7 +460,7 @@ const fetchSaved = async (req: Request, res: Response) => {
     [userId],
   );
 
-  const body: CollectionAPI.FetchSavedResponse = {
+  const body: API.Collection.FetchSavedResponse = {
     savedCollections: collections.map((col: any) => ({
       id: col.id,
       name: col.name,
@@ -430,7 +474,7 @@ const fetchSaved = async (req: Request, res: Response) => {
 };
 
 // Fetch shared collections for a public user
-const fetchShared = async (req: Request, res: Response) => {
+const fetchShared = async (req: Request, res: Response<API.Collection.FetchSharedResponse>) => {
   const username = req.params.username;
 
   const collections = await DB.findMany<any>(
@@ -444,7 +488,7 @@ const fetchShared = async (req: Request, res: Response) => {
       (SELECT COUNT(*) FROM collection_pages WHERE collection_id = c.id) as page_count
     FROM collections c
     JOIN users u ON c.user_id = u.id
-    WHERE u.username = $1 AND c.shared = true
+    WHERE LOWER(u.username) = LOWER($1) AND c.shared = true
     ORDER BY c.created_at DESC
     `,
     [username],
@@ -459,12 +503,12 @@ const fetchShared = async (req: Request, res: Response) => {
     user: { username: col.username },
   }));
 
-  const body: CollectionAPI.FetchSharedResponse = { collections: formattedCollections };
+  const body: API.Collection.FetchSharedResponse = { collections: formattedCollections };
   res.json(body);
 };
 
 // Fetch collections a page belongs to (for "Add to Collection" modal)
-const fetchCreatedFAP = async (req: Request, res: Response) => {
+const fetchCreatedFAP = async (req: Request, res: Response<API.Collection.FetchCreatedFAPResponse>) => {
   const userId = req.user.id;
   const pageId = req.params.pageId;
 
@@ -482,7 +526,7 @@ const fetchCreatedFAP = async (req: Request, res: Response) => {
     [pageId, userId],
   );
 
-  const body: CollectionAPI.FetchCreatedFAPResponse = {
+  const body: API.Collection.FetchCreatedFAPResponse = {
     collections: collections.map((col: any) => ({ id: col.id, name: col.name, selected: col.selected })),
   };
   res.json(body);

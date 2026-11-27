@@ -1,4 +1,4 @@
-export namespace AuthAPI {
+export namespace Auth {
   // POST /api/username-availability
   export interface UsernameAvailabilityBody { username: string; }
   export interface UsernameAvailabilityResponse { message: string; }
@@ -31,4 +31,7 @@ export namespace AuthAPI {
 
   // POST /auth
   export interface GetAuthResponse { user: { id: string; photo: string | null; }; }
+
+  // GET /api/me (null when signed out)
+  export type MeResponse = { id: number; photo_url: string | null; } | null;
 }

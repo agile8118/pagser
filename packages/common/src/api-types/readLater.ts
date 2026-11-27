@@ -1,4 +1,4 @@
-export namespace ReadLaterAPI {
+export namespace ReadLater {
   export interface ReadLaterPageItem {
     id: string; url: string; type: "public" | "private";
     contents: { title: string; briefDes: string; };

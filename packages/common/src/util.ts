@@ -52,12 +52,17 @@ util.pageUrl = (url: string, username: string, type: "public" | "private") => {
 
 util.timeSince = (date: string | Date) => {
   const seconds = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
-  const interval = (s: number) => Math.floor(seconds / s);
-  if (interval(31536000) > 1) return interval(31536000) + " years ago";
-  if (interval(2592000) > 1) return interval(2592000) + " months ago";
-  if (interval(86400) > 1) return interval(86400) + " days ago";
-  if (interval(3600) > 1) return interval(3600) + " hours ago";
-  if (interval(60) > 1) return interval(60) + " minutes ago";
+  const units: [number, string][] = [
+    [31536000, "year"],
+    [2592000, "month"],
+    [86400, "day"],
+    [3600, "hour"],
+    [60, "minute"],
+  ];
+  for (const [size, name] of units) {
+    const count = Math.floor(seconds / size);
+    if (count >= 1) return `${count} ${name}${count === 1 ? "" : "s"} ago`;
+  }
   return "Just now";
 };
 

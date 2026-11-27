@@ -1,4 +1,4 @@
-export namespace CommentAPI {
+export namespace Comment {
   export interface CommentAuthor {
     id: string; name: string; username: string; photo: string;
   }
@@ -38,7 +38,12 @@ export namespace CommentAPI {
   }
 
   // POST /api/comment/:pageId
-  export interface AddCommentBody { text: string; inReplyTo?: string; inReplyToCommentReply?: string; }
+  // inReplyTo / inReplyToCommentReply are null for a top-level comment
+  export interface AddCommentBody {
+    text: string;
+    inReplyTo?: string | null;
+    inReplyToCommentReply?: string | null;
+  }
   export interface AddCommentResponse { comment: CommentItem; inReplyTo: string | null; }
 
   // GET /api/comments/:pageId

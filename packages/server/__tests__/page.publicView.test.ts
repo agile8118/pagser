@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import request from "supertest";
 import app from "../src/app.js";
-import { PagesAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import { makePublishedPage } from "./helpers/factories/index.js";
 
@@ -19,7 +19,7 @@ describe("Page public view", () => {
 
       const res = await request(app).get("/api/public-pages/intro-to-pagser");
       assert.equal(res.status, 200);
-      const body = res.body as PagesAPI.FetchPublicPageResponse;
+      const body = res.body as API.Pages.FetchPublicPageResponse;
       assert.equal(body.page.contents.title, "Intro to Pagser");
       assert.equal(body.page.author.username, author.username);
       assert.equal(body.viewer.status, "spectator");

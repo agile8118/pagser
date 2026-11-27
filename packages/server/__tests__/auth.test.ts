@@ -4,7 +4,7 @@ import { SendEmailCommand } from "@aws-sdk/client-ses";
 
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { ApiMessages, AuthAPI } from "@pagser/common";
+import { ApiMessages, API, RESET_LINK_EXPIRY_HOURS } from "@pagser/common";
 import {
   createUser,
   login,
@@ -94,7 +94,7 @@ describe("Authentication", () => {
       assert.equal(input.Message?.Subject?.Data, "Verify your email address");
       assert.match(
         String(input.Message?.Body?.Html?.Data),
-        /<h1[^>]*>\d{5}<\/h1>/,
+        /<span[^>]*>\s*\d{5}\s*<\/span/,
       );
     });
 
@@ -255,7 +255,7 @@ describe("Authentication", () => {
         .post("/api/login")
         .send({ email: u.email, password: u.password });
       assert.equal(res.status, 200);
-      const body = res.body as AuthAPI.LoginResponse;
+      const body = res.body as API.Auth.LoginResponse;
       assert.ok(body.token);
     });
 
@@ -296,21 +296,22 @@ describe("Authentication", () => {
         [u.id],
       );
       assert.ok(row?.token_code, "token_code should be set");
-      assert.equal(row?.token_code.length, 36); // 18 bytes hex = 36 chars
+      assert.equal(row?.token_code.length, 64); // 32 bytes hex = 64 chars
       assert.ok(row?.token_date, "token_date should be set");
 
       const calls = sesMock.commandCalls(SendEmailCommand);
       assert.equal(calls.length, 1);
       const html = String(calls[0].args[0].input.Message?.Body?.Html?.Data);
-      assert.match(html, /forgot-password\?t=[a-f0-9]{36}&i=\d+/);
+      assert.match(html, /forgot-password\?t=[a-f0-9]{64}&(amp;)?i=\d+/); // & is HTML-escaped in the template
     });
 
-    it("error: 404 when no user with that email", async () => {
+    it("privacy: same 200 response for an unknown email, and no email is sent", async () => {
       const res = await request(app)
         .post("/api/forgot-password")
         .send({ email: "ghost@test.local" });
-      assert.equal(res.status, 404);
-      assert.equal(res.body.message, ApiMessages.NO_EMAIL_FOUND);
+      assert.equal(res.status, 200);
+      assert.equal(res.body.message, ApiMessages.RESET_LINK_SENT);
+      assert.equal(sesMock.commandCalls(SendEmailCommand).length, 0);
     });
 
     it("validation: 400 when email is malformed", async () => {
@@ -325,7 +326,7 @@ describe("Authentication", () => {
   // ─── PATCH /api/reset-password ───────────────────────────────────────
   describe("PATCH /api/reset-password", () => {
     async function arrangeTokenForUser(userId: string, opts: { ageMs?: number } = {}) {
-      const code = "abc123def456abc123def456abc123def456"; // 36 chars (matches forgot-password format)
+      const code = "abc123def456abc123def456abc123def456abc123def456abc123def456abcd"; // 64 chars (matches forgot-password format)
       const date = new Date(Date.now() - (opts.ageMs ?? 0));
       await DB.update(
         "users",
@@ -388,9 +389,11 @@ describe("Authentication", () => {
       assert.equal(res.body.message, ApiMessages.INVALID_LINK);
     });
 
-    it("edge: 400 link expired when token is older than 10 minutes", async () => {
+    it(`edge: 400 link expired when token is older than ${RESET_LINK_EXPIRY_HOURS} hours`, async () => {
       const u = await createUser();
-      const code = await arrangeTokenForUser(u.id, { ageMs: 11 * 60 * 1000 });
+      const code = await arrangeTokenForUser(u.id, {
+        ageMs: RESET_LINK_EXPIRY_HOURS * 60 * 60 * 1000 + 60 * 1000,
+      });
       const res = await request(app)
         .patch("/api/reset-password")
         .send({ user_id: u.id, password: "Newpw1!aaaa", token: code });
@@ -409,7 +412,7 @@ describe("Authentication", () => {
         .set("authorization", token)
         .send();
       assert.equal(res.status, 200);
-      const body = res.body as AuthAPI.GetAuthResponse;
+      const body = res.body as API.Auth.GetAuthResponse;
       assert.equal(String(body.user.id), u.id);
       assert.ok("photo" in body.user);
     });

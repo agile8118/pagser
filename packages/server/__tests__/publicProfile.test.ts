@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import request from "supertest";
 
 import app from "../src/app.js";
-import { PublicProfileAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import {
   makeCollection,
@@ -42,7 +42,7 @@ describe("PublicProfile", () => {
 
       const res = await request(app).get(`/api/users/${u.username}/pages`);
       assert.equal(res.status, 200);
-      const body = res.body as PublicProfileAPI.FetchPagesResponse;
+      const body = res.body as API.PublicProfile.FetchPagesResponse;
       assert.equal(body.pages.length, 2);
       assert.equal(body.pages[0].url, "second-page");
       assert.equal(body.pages[1].url, "first-page");
@@ -54,14 +54,14 @@ describe("PublicProfile", () => {
       const u = await createUser({ username: "empty1" });
       const res = await request(app).get(`/api/users/${u.username}/pages`);
       assert.equal(res.status, 200);
-      const emptyBody = res.body as PublicProfileAPI.FetchPagesResponse;
+      const emptyBody = res.body as API.PublicProfile.FetchPagesResponse;
       assert.deepEqual(emptyBody.pages, []);
     });
 
     it("empty array for unknown username", async () => {
       const res = await request(app).get("/api/users/ghostuser/pages");
       assert.equal(res.status, 200);
-      const ghostBody = res.body as PublicProfileAPI.FetchPagesResponse;
+      const ghostBody = res.body as API.PublicProfile.FetchPagesResponse;
       assert.deepEqual(ghostBody.pages, []);
     });
   });
@@ -94,7 +94,7 @@ describe("PublicProfile", () => {
         `/api/users/${u.username}/collections`,
       );
       assert.equal(res.status, 200);
-      const body = res.body as PublicProfileAPI.FetchCollectionsResponse;
+      const body = res.body as API.PublicProfile.FetchCollectionsResponse;
       assert.equal(body.collections.length, 1);
       assert.equal(body.collections[0].name, "Shared");
       assert.equal(body.collections[0].pageCount, 1);
@@ -107,7 +107,7 @@ describe("PublicProfile", () => {
         `/api/users/${u.username}/collections`,
       );
       assert.equal(res.status, 200);
-      const emptyBody = res.body as PublicProfileAPI.FetchCollectionsResponse;
+      const emptyBody = res.body as API.PublicProfile.FetchCollectionsResponse;
       assert.deepEqual(emptyBody.collections, []);
     });
   });

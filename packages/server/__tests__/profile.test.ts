@@ -3,7 +3,7 @@ import request from "supertest";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { ApiMessages, ProfileAPI } from "@pagser/common";
+import { ApiMessages, API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import { s3Mock } from "./helpers/aws-mocks.js";
 import { tinyJpeg } from "./helpers/images.js";
@@ -17,7 +17,7 @@ describe("Profile", () => {
         .set("authorization", u.token);
 
       assert.equal(res.status, 200);
-      const body = res.body as ProfileAPI.GetProfileResponse;
+      const body = res.body as API.Profile.GetProfileResponse;
       assert.equal(body.user.username, u.username);
       assert.equal(body.user.email, u.email);
       assert.equal(body.user.links.website, "");
@@ -38,7 +38,7 @@ describe("Profile", () => {
         });
 
       assert.equal(res.status, 200);
-      const body = res.body as ProfileAPI.UpdateProfileResponse;
+      const body = res.body as API.Profile.UpdateProfileResponse;
       assert.equal(body.user.name, "New Name");
       assert.equal(body.user.headline, "Building stuff");
       assert.equal(body.user.links.website, "https://example.com");
@@ -63,7 +63,7 @@ describe("Profile", () => {
         .send(tinyJpeg());
 
       assert.equal(res.status, 200);
-      const photoBody = res.body as ProfileAPI.UploadProfilePhotoResponse;
+      const photoBody = res.body as API.Profile.UploadProfilePhotoResponse;
       assert.equal(photoBody.message, ApiMessages.IMAGE_UPLOADED);
       assert.match(photoBody.image, /^https:\/\/.+\/images\/users\/.+\.jpg$/);
 

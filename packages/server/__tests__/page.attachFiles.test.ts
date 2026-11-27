@@ -3,7 +3,7 @@ import request from "supertest";
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { ApiMessages, PagesAPI, UploaderAPI } from "@pagser/common";
+import { ApiMessages, API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import {
   makeAttachFile,
@@ -23,9 +23,11 @@ describe("Page attach files", () => {
       await makeAttachFile({ pageId: page.id, name: "doc.pdf" });
       await makeAttachFile({ pageId: page.id, name: "img.png" });
 
-      const res = await request(app).get(`/api/pages/${page.id}/attach-files`);
+      const res = await request(app)
+        .get(`/api/pages/${page.id}/attach-files`)
+        .set("authorization", u.token);
       assert.equal(res.status, 200);
-      const body = res.body as PagesAPI.GetAttachFilesResponse;
+      const body = res.body as API.Pages.GetAttachFilesResponse;
       assert.equal(body.attachFiles.length, 2);
       const names = body.attachFiles.map((f) => f.name).sort();
       assert.deepEqual(names, ["doc.pdf", "img.png"]);
@@ -50,7 +52,7 @@ describe("Page attach files", () => {
         .send(Buffer.from("hello world"));
 
       assert.equal(res.status, 200);
-      const body = res.body as UploaderAPI.UploadAttachFileResponse;
+      const body = res.body as API.Uploader.UploadAttachFileResponse;
       assert.equal(body.message, ApiMessages.FILE_UPLOADED);
       assert.ok(s3PutCalls().length >= 1, "expected at least one S3 put");
 
@@ -59,7 +61,8 @@ describe("Page attach files", () => {
         [page.id],
       );
       assert.equal(row?.name, "notes.txt");
-      assert.equal(row?.key, `attach-files/${page.id}/notes.txt`);
+      // a random segment keeps the public storage URL unguessable
+      assert.match(row?.key ?? "", new RegExp(`^attach-files/${page.id}/[0-9a-f-]{36}/notes\\.txt$`));
     });
   });
 
@@ -71,6 +74,7 @@ describe("Page attach files", () => {
         type: "public",
         url: "af-download",
       });
+      await makeAttachFile({ pageId: page.id, name: "notes.txt" });
 
       const res = await request(app).get(
         `/api/pages/${page.id}/attach-files/notes.txt`,

@@ -1,4 +1,4 @@
-export namespace PagesAPI {
+export namespace Pages {
   export interface AttachFile { id: number; name: string; url: string; }
 
   export interface PageAuthor {
@@ -50,7 +50,31 @@ export namespace PagesAPI {
     tags: { id: number; name: string; }[];
   }
 
-  // PATCH /api/new-page/:stage/:id
+  // PATCH /api/new-page/:stage/:id (the body depends on :stage)
+  // PATCH /api/new-page/initial-step/:id
+  export interface UpdateDraftInitialStepBody { page: { type: "public" | "private"; }; }
+  // PATCH /api/new-page/page-contents/:id
+  export interface UpdateDraftPageContentsBody {
+    page: {
+      type: "public" | "private";
+      contents: { title: string; briefDes: string; body: string; targets: string; };
+    };
+  }
+  // PATCH /api/new-page/final-step/:id
+  interface DraftFinalStepSettings {
+    anonymously: boolean; comments_disabled: boolean; ratings_disabled: boolean;
+  }
+  export interface UpdateDraftFinalStepPublicBody {
+    page: DraftFinalStepSettings & { type: "public"; links_disabled: boolean; tags: string[]; };
+  }
+  export interface UpdateDraftFinalStepPrivateBody {
+    page: DraftFinalStepSettings & { type: "private"; url: string; };
+  }
+  export type UpdateDraftFinalStepBody = UpdateDraftFinalStepPublicBody | UpdateDraftFinalStepPrivateBody;
+  export type UpdateDraftPageBody =
+    | UpdateDraftInitialStepBody
+    | UpdateDraftPageContentsBody
+    | UpdateDraftFinalStepBody;
   export interface UpdateDraftPageResponse { id: string; message: string; }
 
   // POST /api/new-page/:id (publish)

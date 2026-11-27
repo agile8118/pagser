@@ -195,7 +195,7 @@ const Comments = () => {
         <div className="row">
           <div className="comments-wrapper">
             <h2 className="heading-tertiary center-content">
-              {totalCount} Comments
+              {totalCount} {totalCount === 1 ? "Comment" : "Comments"}
             </h2>
             {!loading && renderAddComment()}
 

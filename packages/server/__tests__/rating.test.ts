@@ -3,7 +3,7 @@ import request from "supertest";
 
 import app from "../src/app.js";
 import { DB } from "../src/database/index.js";
-import { RatingAPI } from "@pagser/common";
+import { API } from "@pagser/common";
 import { createUser } from "./helpers/auth.js";
 import {
   makeComment,
@@ -28,7 +28,7 @@ describe("Rating", () => {
         .set("authorization", u.token)
         .send({ rate: "like" });
       assert.equal(res.status, 200);
-      const body = res.body as RatingAPI.RatePageResponse;
+      const body = res.body as API.Rating.RatePageResponse;
       assert.equal(body.likes, 1);
       assert.equal(body.dislikes, 0);
 
@@ -53,7 +53,7 @@ describe("Rating", () => {
         .patch(`/api/rate/page/${page.id}`)
         .set("authorization", u.token)
         .send({ rate: "like" });
-      const toggleBody = res.body as RatingAPI.RatePageResponse;
+      const toggleBody = res.body as API.Rating.RatePageResponse;
       assert.equal(toggleBody.likes, 0);
 
       const row = await DB.find(
@@ -77,7 +77,7 @@ describe("Rating", () => {
         .patch(`/api/rate/page/${page.id}`)
         .set("authorization", u.token)
         .send({ rate: "dislike" });
-      const flipBody = res.body as RatingAPI.RatePageResponse;
+      const flipBody = res.body as API.Rating.RatePageResponse;
       assert.equal(flipBody.likes, 0);
       assert.equal(flipBody.dislikes, 1);
 
@@ -103,7 +103,7 @@ describe("Rating", () => {
         .patch(`/api/rate/page/${page.id}`)
         .set("authorization", b.token)
         .send({ rate: "dislike" });
-      const multiBody = res.body as RatingAPI.RatePageResponse;
+      const multiBody = res.body as API.Rating.RatePageResponse;
       assert.equal(multiBody.likes, 1);
       assert.equal(multiBody.dislikes, 1);
     });
@@ -147,7 +147,7 @@ describe("Rating", () => {
         .set("authorization", u.token)
         .send();
       assert.equal(res.status, 200);
-      const commentBody = res.body as RatingAPI.RateCommentResponse;
+      const commentBody = res.body as API.Rating.RateCommentResponse;
       assert.equal(commentBody.likes, 1);
     });
 
@@ -169,7 +169,7 @@ describe("Rating", () => {
         .patch(`/api/rate/comment/${comment.id}`)
         .set("authorization", u.token)
         .send();
-      const toggleCommentBody = res.body as RatingAPI.RateCommentResponse;
+      const toggleCommentBody = res.body as API.Rating.RateCommentResponse;
       assert.equal(toggleCommentBody.likes, 0);
     });
 
@@ -191,7 +191,7 @@ describe("Rating", () => {
         .patch(`/api/rate/comment/${comment.id}`)
         .set("authorization", u.token)
         .send();
-      const flipCommentBody = res.body as RatingAPI.RateCommentResponse;
+      const flipCommentBody = res.body as API.Rating.RateCommentResponse;
       assert.equal(flipCommentBody.likes, 1);
 
       const row = await DB.find<{ liked: boolean }>(
@@ -229,7 +229,7 @@ describe("Rating", () => {
         .get("/api/liked-pages")
         .set("authorization", u.token);
       assert.equal(res.status, 200);
-      const body = res.body as RatingAPI.FetchLikedPagesResponse;
+      const body = res.body as API.Rating.FetchLikedPagesResponse;
       assert.equal(body.results.length, 1);
       assert.equal(body.results[0].url, "liked-1");
       assert.equal(body.filterBy, "all");
@@ -254,7 +254,7 @@ describe("Rating", () => {
       const res = await request(app)
         .get("/api/liked-pages?filterBy=public")
         .set("authorization", u.token);
-      const filterBody = res.body as RatingAPI.FetchLikedPagesResponse;
+      const filterBody = res.body as API.Rating.FetchLikedPagesResponse;
       assert.equal(filterBody.results.length, 1);
       assert.equal(filterBody.results[0].type, "public");
     });

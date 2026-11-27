@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { util, request, redirectToLogin, PagesAPI } from "@pagser/common";
+import { util, request, redirectToLogin, API } from "@pagser/common";
 import { useNavigate } from "react-router-dom";
 import { Loading } from "@pagser/reusable";
 import ProgressBar from "./ProgressBar";
@@ -23,7 +23,7 @@ const FinalStep = () => {
   useEffect(() => {
     (async () => {
       try {
-        const response = await request.get<PagesAPI.FetchDraftFinalStepResponse>(
+        const response = await request.get<API.Pages.FetchDraftFinalStepResponse>(
           `/new-page/final-step/${util.getParameterByName(
             "id",
             window.location.href,

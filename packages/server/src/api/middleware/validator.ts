@@ -3,10 +3,23 @@ import type {
   CpeakResponse as Response,
   Next as NextFunction,
 } from "cpeak";
+import crypto from "crypto";
 import vl from "validator";
-import { validate, ApiMessages, RESET_LINK_EXPIRY_HOURS } from "@pagser/common";
+import { validate, ApiMessages, RESET_LINK_EXPIRY_HOURS, API } from "@pagser/common";
 import { DB } from "../../database/index.js";
-import { IUser, PAGE_STATUS, PAGE_TYPE } from "../../database/types.js";
+import { IUser } from "../../database/types.js";
+import { consumeEmailCode } from "../services/emailCodes.js";
+
+// Usernames that would collide with app routes like /api/:username/:url or /:username/:url
+export const RESERVED_USERNAMES = new Set([
+  "admin", "administrator", "api", "api-docs", "auth", "collection", "collections",
+  "comment", "comments", "feed", "forgot-password", "history", "home", "images",
+  "landing", "liked-pages", "login", "logout", "new-page", "pages", "privacy-policy",
+  "profile", "public-pages", "read-later", "register", "render", "reset-password",
+  "scripts", "send-code", "settings", "subscription", "subscriptions", "support",
+  "terms-of-use", "tinymce", "user-pages", "username-availability", "users",
+  "verify-email", "views", "pagser",
+]);
 
 // --- Validators for ids --- //
 const isId = (req: Request, res: Response, next: NextFunction) => {
@@ -19,8 +32,8 @@ const isId = (req: Request, res: Response, next: NextFunction) => {
   }
 };
 
-const isBodyUserId = (req: Request, res: Response, next: NextFunction) => {
-  const id = req.body.user_id;
+const isBodyUserId = (req: Request<Pick<API.Auth.ResetPasswordBody, "user_id">>, res: Response, next: NextFunction) => {
+  const id = req.body!.user_id;
 
   if (id != null && vl.default.isNumeric(String(id))) {
     next();
@@ -30,10 +43,11 @@ const isBodyUserId = (req: Request, res: Response, next: NextFunction) => {
 };
 
 // Validate the user name
-const name = (req: Request, res: Response, next: NextFunction) => {
-  const name = req.body.name;
+const name = (req: Request<Pick<API.Auth.SendCodeBody, "name">>, res: Response, next: NextFunction) => {
+  const name = req.body?.name;
 
   if (
+    typeof name === "string" &&
     !validate.isEmpty(name) &&
     validate.isAlpha(name) &&
     validate.len(name, 3, 30)
@@ -45,10 +59,11 @@ const name = (req: Request, res: Response, next: NextFunction) => {
 };
 
 // Validate the username user has provided
-const username = (req: Request, res: Response, next: NextFunction) => {
-  const username = req.body.username;
+const username = (req: Request<Pick<API.Auth.SendCodeBody, "username">>, res: Response, next: NextFunction) => {
+  const username = req.body?.username;
 
   if (
+    typeof username !== "string" ||
     validate.isEmpty(username) ||
     !validate.len(username, 5, 15) ||
     !validate.isUsername(username)
@@ -56,19 +71,23 @@ const username = (req: Request, res: Response, next: NextFunction) => {
     throw { status: 400, message: ApiMessages.INVALID_USERNAME };
   }
 
+  if (RESERVED_USERNAMES.has(username.toLowerCase())) {
+    throw { status: 422, message: ApiMessages.USERNAME_IN_USE };
+  }
+
   next();
 };
 
 // Check if we already have a user with the username that user has provided
 const usernameAvailability = async (
-  req: Request,
+  req: Request<API.Auth.UsernameAvailabilityBody>,
   res: Response,
   next: NextFunction,
 ) => {
-  const username = req.body.username;
+  const username = req.body!.username;
 
   const result = await DB.find(
-    `SELECT username FROM users WHERE username = $1`,
+    `SELECT username FROM users WHERE LOWER(username) = LOWER($1)`,
     [username],
   );
 
@@ -78,10 +97,10 @@ const usernameAvailability = async (
 };
 
 // Validate the user email
-const email = async (req: Request, res: Response, next: NextFunction) => {
-  const email = req.body.email;
+const email = async (req: Request<Pick<API.Auth.SendCodeBody, "email">>, res: Response, next: NextFunction) => {
+  const email = req.body?.email;
 
-  if (validate.isEmpty(email) || !vl.default.isEmail(email))
+  if (typeof email !== "string" || validate.isEmpty(email) || !vl.default.isEmail(email))
     throw { status: 400, message: ApiMessages.INVALID_EMAIL };
 
   next();
@@ -89,12 +108,12 @@ const email = async (req: Request, res: Response, next: NextFunction) => {
 
 // validate the the email does not exist
 const emailAvailability = async (
-  req: Request,
+  req: Request<Pick<API.Auth.SendCodeBody, "email">>,
   res: Response,
   next: NextFunction,
 ) => {
   const result = await DB.find(`SELECT email FROM users WHERE email = $1`, [
-    req.body.email,
+    req.body!.email,
   ]);
 
   if (result) throw { status: 422, message: ApiMessages.EMAIL_IN_USE };
@@ -103,7 +122,7 @@ const emailAvailability = async (
 };
 
 // Validate login credentials are present in the body
-const loginCredentials = (req: Request, res: Response, next: NextFunction) => {
+const loginCredentials = (req: Request<API.Auth.LoginBody>, res: Response, next: NextFunction) => {
   if (!req.body?.email || !req.body?.password) {
     throw { status: 400, message: ApiMessages.CREDENTIALS_REQUIRED };
   }
@@ -111,11 +130,12 @@ const loginCredentials = (req: Request, res: Response, next: NextFunction) => {
 };
 
 // Validate the password user has provided
-const password = (req: Request, res: Response, next: NextFunction) => {
-  const password = req.body.password;
-  const username = req.body.username;
+const password = (req: Request<Pick<API.Auth.SendCodeBody, "password"> & Partial<Pick<API.Auth.SendCodeBody, "username">>>, res: Response, next: NextFunction) => {
+  const password = req.body?.password;
+  const username = req.body?.username;
 
   if (
+    typeof password === "string" &&
     password !== username &&
     validate.isHardPassword(password) &&
     validate.len(password, 8, 30)
@@ -128,49 +148,22 @@ const password = (req: Request, res: Response, next: NextFunction) => {
 
 // Validate the email that we've sent to the user's email address for signing up
 const userEmailVerificationCode = async (
-  req: Request,
+  req: Request<Pick<API.Auth.RegisterBody, "userEmailVerificationCode" | "email">>,
   res: Response,
   next: NextFunction,
 ) => {
-  const userEmailVerificationCode = req.body.userEmailVerificationCode;
-  const email = req.body.email;
-
-  const row = await DB.find<{ code: number; attempts: number }>(
-    "SELECT code, attempts FROM email_codes WHERE email = $1 AND expires_at > NOW()",
-    [email],
-  );
-
-  if (!row) throw { status: 400, message: ApiMessages.INVALID_CODE };
-
-  if (row.attempts >= 5) {
-    await DB.delete("email_codes", "email = $1", [email]);
-    throw { status: 429, message: ApiMessages.TOO_MANY_ATTEMPTS };
-  }
-
-  if (row.code !== Number(userEmailVerificationCode)) {
-    await DB.query(
-      "UPDATE email_codes SET attempts = attempts + 1 WHERE email = $1",
-      [email],
-    );
-    if (row.attempts + 1 >= 5) {
-      await DB.delete("email_codes", "email = $1", [email]);
-      throw { status: 429, message: ApiMessages.TOO_MANY_ATTEMPTS };
-    }
-    throw { status: 400, message: ApiMessages.INVALID_CODE };
-  }
-
-  await DB.delete("email_codes", "email = $1", [email]);
+  await consumeEmailCode(req.body!.email, req.body!.userEmailVerificationCode);
   next();
 };
 
 // Verify the token that was sent to the user's email address for resetting their password
 const passwordResetToken = async (
-  req: Request,
+  req: Request<Pick<API.Auth.ResetPasswordBody, "token" | "user_id">>,
   res: Response,
   next: NextFunction,
 ) => {
-  const token = req.body.token;
-  const userId = req.body.user_id;
+  const token = req.body!.token;
+  const userId = req.body!.user_id;
 
   const user = await DB.find<IUser>(
     "SELECT token_code, token_date FROM users WHERE id = $1",
@@ -185,7 +178,9 @@ const passwordResetToken = async (
     throw { status: 400, message: ApiMessages.LINK_EXPIRED };
   }
 
-  if (token !== user.token_code) {
+  const a = Buffer.from(String(token ?? ""));
+  const b = Buffer.from(String(user.token_code ?? ""));
+  if (!user.token_code || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     throw { status: 400, message: ApiMessages.INVALID_LINK };
   }
 
@@ -209,70 +204,11 @@ const isStage = (req: Request, res: Response, next: NextFunction) => {
 };
 
 // Validate page type
-const pageType = (req: Request, res: Response, next: NextFunction) => {
+const pageType = (req: Request<API.Pages.NewDraftPageBody | API.Pages.UpdateDraftPageBody>, res: Response, next: NextFunction) => {
   const type = req.body?.page?.type;
 
   if (type !== "public" && type !== "private") {
     throw { status: 400, message: ApiMessages.INVALID_PAGE_TYPE };
-  }
-
-  next();
-};
-
-/** @todo: use for edit page */
-// Validate page contents (title, brief description, targets, body)
-const pageContents = (req: Request, res: Response, next: NextFunction) => {
-  if (req.params.stage !== "page-contents") return next();
-
-  const type = req.body?.page?.type;
-  const contents = req.body?.page?.contents;
-
-  if (
-    !contents ||
-    validate.page(type).title(contents.title) ||
-    validate.page(type).targets(contents.targets) ||
-    validate.page(type).briefDes(contents.briefDes) ||
-    !validate.len(contents.body, 0, 200000)
-  ) {
-    throw { status: 400, message: ApiMessages.INVALID_PAGE_CONTENTS };
-  }
-
-  next();
-};
-
-/** @todo: use for edit page */
-// Validate the page tags for public pages
-const publicPageTags = (req: Request, res: Response, next: NextFunction) => {
-  if (req.params.stage !== "final-step") return next();
-
-  const tags = req.body?.page?.tags;
-
-  if (validate.page("public").tags(tags)) {
-    throw { status: 400, message: ApiMessages.INVALID_PAGE_TAGS };
-  }
-
-  next();
-};
-
-/** @todo: use for edit page */
-// Validate the page url for private pages
-const privatePageUrl = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  if (req.params.stage !== "final-step") return next();
-
-  const url = req.body?.page?.url;
-  const userId = req.user.id;
-
-  const usedUrls = await DB.findMany<string>(
-    `SELECT url from pages WHERE user_id = $1 AND status_id = $2 AND type_id = $3`,
-    [userId, PAGE_STATUS.publishedId, PAGE_TYPE.privateId],
-  );
-
-  if (validate.page("private").url(url, usedUrls)) {
-    throw { status: 400, message: ApiMessages.INVALID_PAGE_URL };
   }
 
   next();
@@ -293,9 +229,6 @@ const validator = {
   // For page creation:
   isStage,
   pageType,
-  pageContents,
-  publicPageTags,
-  privatePageUrl,
 };
 
 export default validator;

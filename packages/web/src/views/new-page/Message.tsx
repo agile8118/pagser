@@ -7,6 +7,7 @@ const Message = () => {
   const url = util.getParameterByName("url", window.location.href);
   const id = util.getParameterByName("id", window.location.href);
   const username = util.getParameterByName("username", window.location.href);
+  const reason = util.getParameterByName("reason", window.location.href);
 
   if (type === "public" && status === "success") {
     return (
@@ -64,6 +65,12 @@ const Message = () => {
         <div className="middle-box middle-box--error margin-bottom-1">
           There was something wrong with the contents you've provided, please
           review your page contents and make sure that everything is OK.
+          {reason && (
+            <>
+              <br />
+              <strong>{reason}</strong>
+            </>
+          )}
         </div>
         <div className="center-content middle-box--link">
           <a className="blue-link" href={`/new-page/initial-step?id=${id}`}>

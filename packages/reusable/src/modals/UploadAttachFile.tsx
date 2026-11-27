@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { alert, request } from "@pagser/common";
+import { alert, request, API } from "@pagser/common";
 import Modal from "./Modal";
 import Loading from "../Loading";
 import InputFile from "../forms/InputFile";
@@ -38,7 +38,7 @@ const UploadPhoto = (props: IProps) => {
     const qs = `${separator}filename=${encodeURIComponent(file.name)}`;
 
     try {
-      await request.post(props.url + qs, file, {
+      await request.post<API.Uploader.UploadAttachFileResponse, API.Uploader.FileBody>(props.url + qs, file, {
         auth: true,
         contentType: "application/octet-stream",
       });

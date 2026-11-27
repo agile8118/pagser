@@ -1,4 +1,4 @@
-export namespace PublicProfileAPI {
+export namespace PublicProfile {
   export interface PublicPageItem {
     id: string; type: "public"; url: string;
     author: { username: string; };
