@@ -108,6 +108,7 @@ Run this as one command. In order, it:
 
 ```sh
 ssh sun bash -s <<'EOF'
+deploy() {
 set -euo pipefail
 cd ~/pagser
 DIRTY=$(git status --porcelain | grep -vx ' M packages/server/ecosystem.config.cjs' || true)
@@ -151,10 +152,20 @@ pm2 ls | grep -E "pagser"
 echo "ROLLBACK_TO=$OLD"
 echo "BACKUP=$BACKUP"
 echo "DBVAULT=$VAULT"
+}
+deploy < /dev/null   # stdin closed: nothing inside can read the script
 EOF
 ```
 
-Keep `ROLLBACK_TO`, `BACKUP` and `DBVAULT` from the output until the checks pass.
+Run it with the output saved, and read the end of the file; don't filter or truncate it while it
+runs. It's long: the styles build prints hundreds of Sass deprecation warnings, which are normal.
+Paste the block above into a file (e.g. `/tmp/pagser-deploy.sh`) and run
+`bash /tmp/pagser-deploy.sh 2>&1 | tee /tmp/pagser-deploy.log`.
+
+Keep `ROLLBACK_TO`, `BACKUP` and `DBVAULT` from the output until the checks pass. **If the output
+doesn't end with those three lines, the run stopped early.** Before doing anything else, look at
+where it got to (`git log -1` in `~/pagser`, `ls ~/pagser-backups`, `SELECT * FROM schema_migrations`,
+and whether the `pagser` uptime in `pm2 ls` changed), then finish only the missing steps.
 
 `yarn migrate` must end with `[migrate] database is up to date`. If it prints `failed, nothing from it
 was applied`, the script stops before building: the database is unchanged and the old code is still
@@ -168,12 +179,15 @@ the migration on the server.
 
 ```sh
 ssh sun bash -s <<'EOF'
+check() {
 cd ~/pagser/packages/server
 curl -s -o /dev/null -w "local: %{http_code}\n" http://127.0.0.1:3080/
 curl -s -o /dev/null -w "local api: %{http_code}\n" http://127.0.0.1:3080/api/me
 pm2 ls | grep -E "pagser"
 ./env.sh sh -c 'PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d pagser -X -A -t -c "SELECT name, applied_at FROM schema_migrations ORDER BY name"' | grep -v '^Running'
 pm2 logs pagser --lines 40 --nostream
+}
+check < /dev/null   # stdin closed: nothing inside can read the script
 EOF
 curl -s -o /dev/null -w "public: %{http_code}\n" "https://pagser.com/?nocache=$(date +%s)"
 curl -s -o /dev/null -w "login page: %{http_code}\n" "https://pagser.com/login?nocache=$(date +%s)"
@@ -190,6 +204,7 @@ database stays as it is:
 
 ```sh
 ssh sun bash -s <<'EOF'
+rollback() {
 set -euo pipefail
 cd ~/pagser
 git reset --keep <ROLLBACK_TO>   # --keep, not --hard: it preserves the instances: 2 change
@@ -197,6 +212,8 @@ yarn install --frozen-lockfile
 yarn build
 pm2 reload pagser
 sleep 5; pm2 ls | grep -E "pagser"
+}
+rollback < /dev/null   # stdin closed: nothing inside can read the script
 EOF
 ```
 
@@ -233,12 +250,15 @@ them all. Then reload so the app drops connections that the restore cut:
 
 ```sh
 ssh sun bash -s <<'EOF'
+resync() {
 set -euo pipefail
 cd ~/pagser/packages/server
 ./env.sh sh -c 'PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d pagser -v ON_ERROR_STOP=1 -c "DELETE FROM schema_migrations" 2>/dev/null || true'
 yarn migrate
 pm2 reload pagser
 sleep 5; pm2 ls | grep -E "pagser"
+}
+resync < /dev/null   # stdin closed: nothing inside can read the script
 EOF
 ```
 
@@ -277,10 +297,7 @@ All schema changes go through migrations, and only on the `pagser` database:
      `RAISE EXCEPTION` with a clear message rather than deleting or changing anyone's data.
 3. **Test it locally against the production schema** (structure only, no user data leaves the server):
    ```sh
-   ssh sun bash -s <<'EOF' > /tmp/pagser-prod-schema.sql
-   cd ~/pagser/packages/server
-   ./env.sh sh -c 'PGPASSWORD="$DB_PASSWORD" pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d pagser --schema-only --no-owner --no-privileges' | grep -v '^Running'
-   EOF
+   ssh sun 'cd ~/pagser/packages/server && ./env.sh sh -c '"'"'PGPASSWORD="$DB_PASSWORD" pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d pagser --schema-only --no-owner --no-privileges'"'"' < /dev/null | grep -v "^Running"' > /tmp/pagser-prod-schema.sql
    createdb -h localhost -U postgres pagser_prodclone
    psql -h localhost -U postgres -d pagser_prodclone -v ON_ERROR_STOP=1 -f /tmp/pagser-prod-schema.sql
    cd packages/server && ./env.sh DB_TARGET=test DB_TEST_PORT=5432 DB_TEST_DATABASE=pagser_prodclone npx tsx src/database/migrate.ts
