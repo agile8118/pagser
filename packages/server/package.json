@@ -10,6 +10,7 @@
   },
   "scripts": {
     "seed": "./env.sh tsx ./src/database/seed.ts",
+    "migrate": "./env.sh tsx ./src/database/migrate.ts",
     "start": "./env.sh node ./dist/index.js",
     "build": "tsc -p .",
     "dev": "./env.sh tsx watch ./src/index.ts",

@@ -23,3 +23,6 @@ CREATE TABLE IF NOT EXISTS users (
   UNIQUE (username),
   UNIQUE (email)
 );
+
+-- Usernames are matched case-insensitively in URLs, so "Alice" and "alice" can't coexist
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (LOWER(username));

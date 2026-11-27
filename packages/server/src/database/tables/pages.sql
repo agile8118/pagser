@@ -27,5 +27,10 @@ CREATE TABLE IF NOT EXISTS pages (
   CONSTRAINT fk_page_status FOREIGN KEY (status_id) REFERENCES page_statuses(id)
 );
 
--- Public page lookups by slug, also guarantees slugs stay unique
-CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_url ON pages (url);
+-- Public pages live at /public-pages/:url, so their slugs must be unique among public pages
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_public_url ON pages (url)
+  WHERE type_id = 2 AND status_id = 1;
+
+-- Private pages live at /:username/:url, so their URLs only need to be unique per author
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_private_url ON pages (user_id, url)
+  WHERE type_id = 1 AND status_id = 1;
